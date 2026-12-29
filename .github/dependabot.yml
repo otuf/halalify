@@ -13,6 +13,16 @@ updates:
       # One pull request for small updates. Major versions each get their own.
       python-packages:
         update-types: [minor, patch]
+    ignore:
+      # Stay on Django 5.2, which gets security fixes until April 2028. Moving to Django 6
+      # is its own task: remove these three rules then. Security fixes are not affected.
+      - dependency-name: django
+        update-types: ["version-update:semver-major"]
+      - dependency-name: django-stubs
+        update-types: ["version-update:semver-major"]
+      # From 3.17 on, this needs the Django 6 version of django-stubs.
+      - dependency-name: djangorestframework-stubs
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -31,4 +41,4 @@ updates:
     ignore:
       # Move to a new Python version by hand, because CI and pyproject.toml must match it.
       - dependency-name: python
-        update-types: [version-update:semver-major, version-update:semver-minor]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
