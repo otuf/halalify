@@ -16,14 +16,15 @@ Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a pro
 | Part | Choice |
 |---|---|
 | Backend | Python 3.13, Django 5.2, Django REST Framework, in `backend/` |
-| Database | PostgreSQL 16, in Docker for local development |
+| Database | PostgreSQL 16 |
+| Local development | Docker Compose: an `api` container (Django) and a `db` container (PostgreSQL) |
 | Login | Sign in with Apple, then our own JWTs |
 | Product data | One-time import from Open Food Facts |
 | Linting and formatting | Ruff, configured in `backend/pyproject.toml` |
 | Type checking | Mypy with Django support, same config file |
 | iOS app | Swift and SwiftUI (not started) |
 | Cache | Redis (planned, not connected) |
-| Production image | `backend/Dockerfile`, served by Gunicorn |
+| Docker image | `backend/Dockerfile`, on Alpine. Production serves it with Gunicorn, and `docker-compose.yml` runs Django's own server instead |
 | CI | GitHub Actions, in `.github/workflows/ci.yml` |
 | Hosting | Railway (planned) |
 
@@ -35,43 +36,46 @@ Where things are in `backend/`:
 
 ## Running the project
 
-Only Postgres runs in Docker. Django runs directly on the Mac.
+Django and Postgres each run in their own Docker container. Run these from the project root:
 
 ```bash
-docker compose up -d              # from the project root: start Postgres on port 5433
-cd backend
-source .venv/bin/activate
-python manage.py migrate          # after pulling or changing models
-python manage.py runserver        # http://localhost:8000/api/
+docker compose up -d              # start both: http://localhost:8000/api/
+docker compose logs -f api        # watch Django's output
+docker compose stop               # stop both
+docker compose up -d --build      # after changing requirements.txt or the Dockerfile
+docker compose exec api python manage.py makemigrations   # after changing models
+docker compose restart api        # after pulling or adding migrations: applies them
 ```
 
-First-time setup, from the project root with Postgres running:
+- The `api` container shares the `backend/` folder, so code changes take effect by themselves.
+- Only this computer can reach the API. The database has no port on the Mac: only `api` can reach it, over a private network. For a database prompt, run `docker compose exec db psql -U halalify`.
+- `backend/.venv` on the Mac is still needed for Ruff, Mypy and the Claude Code hooks, but not for running Django.
+
+First-time setup, from the project root:
 
 ```bash
 brew install gitleaks
 git config core.hooksPath .githooks       # turn on the secret scan
 git config alias.ship '!scripts/ship.sh'  # turn on git ship
 cp .env.example backend/.env              # then fill in local values
-cd backend
-python3.13 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-python manage.py migrate
-python manage.py import_off_products      # downloads about 11 GB
+(cd backend && python3.13 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt)
+docker compose up -d --build
+docker compose exec api python manage.py import_off_products   # downloads about 11 GB
 ```
 
-For local work, set these in `backend/.env`: `DEBUG=True`, `SECURE_SSL_REDIRECT=False`, `ALLOWED_HOSTS=localhost,127.0.0.1`, a `SECRET_KEY`, and a `DATABASE_URL` that matches `docker-compose.yml` (port 5433).
+For local work, set these in `backend/.env`: `DEBUG=True`, `SECURE_SSL_REDIRECT=False`, `ALLOWED_HOSTS=localhost,127.0.0.1` and a `SECRET_KEY`. Leave `DATABASE_URL` as it is: `docker-compose.yml` replaces it inside the container.
 
-Stop Postgres with `docker compose stop`. **Never run `docker compose down -v`**: it deletes the imported products.
+**Never run `docker compose down -v`**: it deletes the imported products.
 
 ## Testing
 
-Run from `backend/` with the virtualenv active and Postgres running. Tests use a separate temporary database, so they never touch real data.
+Run from the project root with the containers running. Tests use a separate temporary database, so they never touch real data.
 
 ```bash
-python manage.py test                                  # everything
-python manage.py test products                         # one app
-python manage.py test products.tests.ClassifierTest    # one class
-ruff check .                                           # lint
+docker compose exec api python manage.py test                                  # everything
+docker compose exec api python manage.py test products                         # one app
+docker compose exec api python manage.py test products.tests.ClassifierTest    # one class
+(cd backend && .venv/bin/ruff check .)                                         # lint
 ```
 
 - Tests live in each app's `tests.py`. Add or update them with every behavior change, and write a failing test first when fixing a bug.

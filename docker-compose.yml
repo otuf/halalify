@@ -1,4 +1,31 @@
+# Local development: Django and PostgreSQL, each in its own container.
 services:
+  api:
+    build: backend
+    image: halalify-api
+    restart: unless-stopped
+    # Production runs Gunicorn. This server restarts itself whenever the code changes.
+    command: sh -c "python manage.py migrate --no-input && exec python manage.py runserver 0.0.0.0:8000"
+    environment:
+      # Replaces the address in backend/.env. "db" is the name of the service below.
+      DATABASE_URL: postgres://halalify:localdevpassword@db:5432/halalify
+    ports:
+      # 127.0.0.1 means that only this computer can connect, not the rest of the network.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Share the code, so that edits take effect without a rebuild.
+      - ./backend:/app
+    networks: [default, private]
+    # Without this, Django could start before the database is ready, and crash.
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8000"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+
   db:
     image: postgres:16
     restart: unless-stopped
@@ -6,10 +33,21 @@ services:
       POSTGRES_DB: halalify
       POSTGRES_USER: halalify
       POSTGRES_PASSWORD: localdevpassword
-    ports:
-      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # No ports here on purpose: only the api container can reach the database.
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "halalify"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+
+networks:
+  # The api container also uses Docker's default network, to reach the internet and this
+  # computer. "internal" cuts the database off from both.
+  private:
+    internal: true
 
 volumes:
   postgres_data:
