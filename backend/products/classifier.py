@@ -177,7 +177,7 @@ def classify(ingredients_text: str, brand: str = "") -> ClassificationResult:
     """
     Classify a product as HALAL, HARAM, or DOUBTFUL.
 
-    Algorithm (CLAUDE.md §3):
+    Algorithm (docs/spec.md §3):
       1. Parse raw ingredient text into tokens.
       2. Match each token against the Ingredient table (name + aliases).
       3. First HARAM match → return HARAM immediately (short-circuit).
@@ -190,7 +190,7 @@ def classify(ingredients_text: str, brand: str = "") -> ClassificationResult:
     tokens = parse_ingredients(ingredients_text)
 
     # No tokens means no ingredient data at all (empty string, whitespace, or
-    # a label-only string like "INGREDIENTS:"). Per CLAUDE.md §3 the safe
+    # a label-only string like "INGREDIENTS:"). Per docs/spec.md §3 the safe
     # failure mode is DOUBTFUL — never assume Halal due to missing data.
     if not tokens:
         return ClassificationResult(
