@@ -50,6 +50,7 @@ First-time setup, from the project root with Postgres running:
 ```bash
 brew install gitleaks
 git config core.hooksPath .githooks       # turn on the secret scan
+git config alias.ship '!scripts/ship.sh'  # turn on git ship
 cp .env.example backend/.env              # then fill in local values
 cd backend
 python3.13 -m venv .venv && source .venv/bin/activate
@@ -78,7 +79,7 @@ ruff check .                                           # lint
 - API tests should cover success, bad input, and access without login or to another user's data.
 - Never call Apple or any other outside service from a test. Mock it.
 - Before calling work done, run all the tests and `ruff check .`, and report any failures.
-- The owner pushes straight to `main`, with no pull request. CI runs after each push, so run all the checks locally first, then confirm "CI passed" is green and fix any failure right away. Pull requests from anyone else, including Dependabot, must be green before they merge.
+- `main` only accepts commits that have passed CI, so a plain `git push` to it is refused. Commit on `main`, then run `git ship`: it runs CI on a temporary branch and moves `main` only if everything passes. No pull request is needed. If CI fails, fix the problem and never weaken the branch protection to get around it.
 - Add new packages to `requirements.txt` (production) or `requirements-dev.txt` (tools) with an exact version. CI fails on packages with known vulnerabilities.
 
 ## Code style

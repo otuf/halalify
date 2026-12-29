@@ -1,4 +1,5 @@
-# Checks every pull request into main, main itself after each push, and main once a week.
+# Checks every pull request into main, every commit sent with "git ship" before it reaches
+# main, main itself after each push, and main once a week.
 # All jobs run in parallel. "CI passed" at the bottom is the one check that branch
 # protection requires, so add every new job to its "needs" list.
 name: CI
@@ -7,7 +8,8 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    # scripts/ship.sh pushes to "ship" first, and moves main only if this passes.
+    branches: [main, ship]
   schedule:
     # Mondays at 07:23 UTC. New vulnerabilities are published even when no code changes.
     - cron: "23 7 * * 1"
@@ -16,10 +18,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+# A new push cancels the run it replaces. Runs on main always finish.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
@@ -109,8 +111,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The commit before the change is needed to tell which variables are new.
-          fetch-depth: 2
+          # The history is needed to tell which variables are new.
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -120,7 +122,10 @@ jobs:
       - name: Check that types are correct
         run: mypy .
       - name: Check that new variables have types
-        run: python ../.claude/hooks/check_types.py --since HEAD^1
+        env:
+          # "git ship" can send several commits at once, so compare with main to check them all.
+          BASE: ${{ github.ref == 'refs/heads/ship' && 'origin/main' || 'HEAD^1' }}
+        run: python ../.claude/hooks/check_types.py --since "$BASE"
 
   secrets:
     name: Secret scan
