@@ -1,7 +1,9 @@
-# Local development: Django and PostgreSQL, each in its own container.
+# Local development: Django, PostgreSQL and the code checking tools, each in its own container.
 services:
   api:
-    build: backend
+    build:
+      context: backend
+      target: api
     image: halalify-api
     restart: unless-stopped
     # Production runs Gunicorn. This server restarts itself whenever the code changes.
@@ -42,6 +44,29 @@ services:
       interval: 30s
       start_period: 60s
       start_interval: 1s
+
+  # Ruff and Mypy, for the Claude Code hooks in .claude/hooks. It only waits, because running
+  # a check in a container that is already up is much faster than starting one each time.
+  checks:
+    build:
+      context: backend
+      target: checks
+    image: halalify-checks
+    restart: unless-stopped
+    init: true
+    command: sleep infinity
+    working_dir: /project/backend
+    environment:
+      # Keep the tools' saved results out of the project folder.
+      MYPY_CACHE_DIR: /tmp/mypy
+      RUFF_CACHE_DIR: /tmp/ruff
+      # Stop git from updating its own files while you might be using it on the Mac.
+      GIT_OPTIONAL_LOCKS: "0"
+    volumes:
+      # The whole project, because the hooks and git history are outside the backend folder.
+      - .:/project
+    # The tools only read and format files, so they get no network at all.
+    network_mode: none
 
 networks:
   # The api container also uses Docker's default network, to reach the internet and this

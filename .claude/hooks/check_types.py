@@ -12,6 +12,8 @@ commit, so older variables are left alone until someone edits them.
 
 Exit code 0 means everything passed. Exit code 2 sends the problems back to Claude.
 
+python_checks.sh runs this inside the "checks" Docker container.
+
 CI runs check 3 by itself on every file changed since a given commit, because it runs
 Ruff and Mypy separately:
     python .claude/hooks/check_types.py --since HEAD^1
@@ -19,6 +21,7 @@ Ruff and Mypy separately:
 
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,7 +30,6 @@ from pathlib import Path
 
 PROJECT: Path = Path(__file__).resolve().parents[2]
 BACKEND: Path = PROJECT / "backend"
-TOOLS: Path = BACKEND / ".venv" / "bin"
 SKIPPED_FOLDERS: set[str] = {".venv", "migrations"}
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
@@ -45,6 +47,27 @@ def run(command: list[str | Path]) -> subprocess.CompletedProcess[str]:
         The finished process, including its exit code and output.
     """
     return subprocess.run(command, cwd=BACKEND, capture_output=True, text=True, check=False)
+
+
+def local_path(file_path: str) -> Path:
+    """
+    Turn a file path from the Mac into the path of the same file in the container.
+
+    Claude Code names files by where they are on the Mac, but the container has the project
+    in a different folder. HOST_PROJECT, set by python_checks.sh, is the folder on the Mac.
+
+    Parameters:
+        file_path: The path that Claude Code sent.
+
+    Returns:
+        The path to open here. It is unchanged if HOST_PROJECT is not set, or if the file
+        is outside the project.
+    """
+    path: Path = Path(file_path)
+    host_project: str | None = os.environ.get("HOST_PROJECT")
+    if host_project and path.is_relative_to(host_project):
+        path = PROJECT / path.relative_to(host_project)
+    return path.resolve()
 
 
 def changed_lines(path: Path, base: str) -> set[int] | None:
@@ -257,7 +280,7 @@ def main() -> int:
         0 if the file passes or does not need checking, or 2 if there are problems.
     """
     payload: dict[str, dict[str, str]] = json.load(sys.stdin)
-    path: Path = Path(payload.get("tool_input", {}).get("file_path", "")).resolve()
+    path: Path = local_path(payload.get("tool_input", {}).get("file_path", ""))
     if path.suffix != ".py" or not path.is_file() or not path.is_relative_to(PROJECT):
         return 0
     if SKIPPED_FOLDERS.intersection(path.relative_to(PROJECT).parts):
@@ -266,7 +289,7 @@ def main() -> int:
     config: Path = BACKEND / "pyproject.toml"
     ruff: subprocess.CompletedProcess[str] = run(
         [
-            TOOLS / "ruff",
+            "ruff",
             "check",
             "--config",
             config,
@@ -282,7 +305,7 @@ def main() -> int:
 
     # "silent" keeps the report to this file instead of every file it imports.
     mypy: subprocess.CompletedProcess[str] = run(
-        [TOOLS / "mypy", "--disallow-untyped-defs", "--follow-imports=silent", path]
+        ["mypy", "--disallow-untyped-defs", "--follow-imports=silent", path]
     )
     if mypy.returncode:
         print(f"Mypy: missing or incorrect types\n{mypy.stdout}{mypy.stderr}", file=sys.stderr)

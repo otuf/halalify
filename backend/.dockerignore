@@ -10,8 +10,7 @@ staticfiles/
 .mypy_cache/
 .ruff_cache/
 
-# Development-only files.
-requirements-dev.txt
+# Development-only files. requirements-dev.txt is not here because the checks image needs it.
 pyproject.toml
 **/tests.py
 Dockerfile

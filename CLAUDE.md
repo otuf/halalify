@@ -17,7 +17,7 @@ Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a pro
 |---|---|
 | Backend | Python 3.13, Django 5.2, Django REST Framework, in `backend/` |
 | Database | PostgreSQL 16 |
-| Local development | Docker Compose: an `api` container (Django) and a `db` container (PostgreSQL) |
+| Local development | Docker Compose: `api` (Django), `db` (PostgreSQL) and `checks` (Ruff and Mypy) containers |
 | Login | Sign in with Apple, then our own JWTs |
 | Product data | One-time import from Open Food Facts |
 | Linting and formatting | Ruff, configured in `backend/pyproject.toml` |
@@ -36,20 +36,20 @@ Where things are in `backend/`:
 
 ## Running the project
 
-Django and Postgres each run in their own Docker container. Run these from the project root:
+Django, Postgres and the code checking tools each run in their own Docker container. Run these from the project root:
 
 ```bash
-docker compose up -d              # start both: http://localhost:8000/api/
+docker compose up -d              # start everything: http://localhost:8000/api/
 docker compose logs -f api        # watch Django's output
-docker compose stop               # stop both
-docker compose up -d --build      # after changing requirements.txt or the Dockerfile
+docker compose stop               # stop everything
+docker compose up -d --build      # after changing a requirements file or the Dockerfile
 docker compose exec api python manage.py makemigrations   # after changing models
 docker compose restart api        # after pulling or adding migrations: applies them
 ```
 
 - The `api` container shares the `backend/` folder, so code changes take effect by themselves.
 - Only this computer can reach the API. The database has no port on the Mac: only `api` can reach it, over a private network. For a database prompt, run `docker compose exec db psql -U halalify`.
-- `backend/.venv` on the Mac is still needed for Ruff, Mypy and the Claude Code hooks, but not for running Django.
+- The Claude Code hooks run Ruff and Mypy in the `checks` container after every Python edit. If they report that they couldn't run, start Docker Desktop. They start the container themselves.
 
 First-time setup, from the project root:
 
@@ -58,7 +58,6 @@ brew install gitleaks
 git config core.hooksPath .githooks       # turn on the secret scan
 git config alias.ship '!scripts/ship.sh'  # turn on git ship
 cp .env.example backend/.env              # then fill in local values
-(cd backend && python3.13 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt)
 docker compose up -d --build
 docker compose exec api python manage.py import_off_products   # downloads about 11 GB
 ```
@@ -75,7 +74,8 @@ Run from the project root with the containers running. Tests use a separate temp
 docker compose exec api python manage.py test                                  # everything
 docker compose exec api python manage.py test products                         # one app
 docker compose exec api python manage.py test products.tests.ClassifierTest    # one class
-(cd backend && .venv/bin/ruff check .)                                         # lint
+docker compose exec checks ruff check .                                       # lint
+docker compose exec checks mypy .                                             # types
 ```
 
 - Tests live in each app's `tests.py`. Add or update them with every behavior change, and write a failing test first when fixing a bug.
