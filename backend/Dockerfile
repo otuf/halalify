@@ -32,6 +32,9 @@ USER app
 # Keep this one last: a plain "docker build", as in CI and on Railway, builds the last image.
 FROM base AS api
 
+# The import_off_products command uses curl to download the product data.
+RUN apk add --no-cache curl
+
 COPY . .
 USER app
 

@@ -24,7 +24,7 @@ Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a pro
 | Type checking | Mypy with Django support, same config file |
 | iOS app | Swift and SwiftUI (not started) |
 | Cache | Redis (planned, not connected) |
-| Docker image | `backend/Dockerfile`, on Alpine. Production serves it with Gunicorn, and `docker-compose.yml` runs Django's own server instead |
+| Docker image | `backend/Dockerfile`, on Alpine, plus `curl` for the product import. Production serves it with Gunicorn, and `docker-compose.yml` runs Django's own server instead |
 | CI | GitHub Actions, in `.github/workflows/ci.yml` |
 | Hosting | Railway (planned) |
 
@@ -39,7 +39,7 @@ Where things are in `backend/`:
 Django, Postgres and the code checking tools each run in their own Docker container. Run these from the project root:
 
 ```bash
-docker compose up -d              # start everything: http://localhost:8000/api/
+docker compose up --build -d              # start everything: http://localhost:8000/api/
 docker compose logs -f api        # watch Django's output
 docker compose stop               # stop everything
 docker compose up -d --build      # after changing a requirements file or the Dockerfile
@@ -59,7 +59,7 @@ git config core.hooksPath .githooks       # turn on the secret scan
 git config alias.ship '!scripts/ship.sh'  # turn on git ship
 cp .env.example backend/.env              # then fill in local values
 docker compose up -d --build
-docker compose exec api python manage.py import_off_products   # downloads about 11 GB
+docker compose exec api python manage.py import_off_products   # downloads about 12 GB
 ```
 
 For local work, set these in `backend/.env`: `DEBUG=True`, `SECURE_SSL_REDIRECT=False`, `ALLOWED_HOSTS=localhost,127.0.0.1` and a `SECRET_KEY`. Leave `DATABASE_URL` as it is: `docker-compose.yml` replaces it inside the container.
