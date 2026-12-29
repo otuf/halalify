@@ -76,6 +76,7 @@ class Product(models.Model):
 
 class ProductIngredient(models.Model):
     """Through table linking a scanned product to the known ingredients identified in it."""
+
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,

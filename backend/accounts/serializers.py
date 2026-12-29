@@ -15,9 +15,7 @@ class ScanCreateInputSerializer(serializers.Serializer):
 
     def validate_barcode(self, value):
         if not BARCODE_RE.match(value):
-            raise serializers.ValidationError(
-                "Barcode must be 8–14 digits (numeric only)."
-            )
+            raise serializers.ValidationError("Barcode must be 8–14 digits (numeric only).")
         return value
 
 

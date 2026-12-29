@@ -11,7 +11,6 @@ it is plain, testable Python that the API layer calls.
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 from products.models import Certification, Ingredient
 
@@ -36,7 +35,7 @@ class ClassificationResult:
     # DOUBTFUL: all triggering ingredients, including unrecognised ones
     # HALAL: empty
     triggers: list[TriggeredIngredient] = field(default_factory=list)
-    certifying_body: Optional[str] = None  # set when a certification overrides Doubtful → Halal
+    certifying_body: str | None = None  # set when a certification overrides Doubtful → Halal
 
 
 # ---------------------------------------------------------------------------
@@ -125,9 +124,7 @@ _SEVERITY = {
 }
 
 
-def _best_match(
-    token: str, all_ingredients: list[Ingredient]
-) -> Optional[Ingredient]:
+def _best_match(token: str, all_ingredients: list[Ingredient]) -> Ingredient | None:
     """
     Return the best-matching Ingredient for this token, or None.
 
@@ -148,7 +145,7 @@ def _best_match(
     if not norm_tok:
         return None
 
-    best: Optional[tuple[int, int, Ingredient]] = None  # (severity, specificity, ingredient)
+    best: tuple[int, int, Ingredient] | None = None  # (severity, specificity, ingredient)
 
     for ing in all_ingredients:
         terms = [_normalize(ing.name)]
@@ -235,19 +232,14 @@ def classify(ingredients_text: str, brand: str = "") -> ClassificationResult:
                 verdict=Verdict.HARAM,
                 triggers=[TriggeredIngredient(name=match.name, reason=match.reason)],
             )
-        elif match.category == Ingredient.Category.DOUBTFUL:
-            if match.name not in seen_names:
-                seen_names.add(match.name)
-                doubtful_candidates.append(
-                    TriggeredIngredient(name=match.name, reason=match.reason)
-                )
-        # HALAL match: no action needed.
+        elif match.category == Ingredient.Category.DOUBTFUL and match.name not in seen_names:
+            seen_names.add(match.name)
+            doubtful_candidates.append(TriggeredIngredient(name=match.name, reason=match.reason))
+        # HALAL match, or a DOUBTFUL one already recorded: no action needed.
 
     # Check brand certification (only meaningful if there are candidates to override).
     if brand:
-        cert = Certification.objects.filter(
-            brand__iexact=brand, certified=True
-        ).first()
+        cert = Certification.objects.filter(brand__iexact=brand, certified=True).first()
         if cert:
             return ClassificationResult(
                 verdict=Verdict.HALAL,

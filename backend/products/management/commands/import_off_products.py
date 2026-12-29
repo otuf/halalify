@@ -12,18 +12,20 @@ from products.models import Product
 OFF_URL = "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz"
 GZIP_MAGIC = b"\x1f\x8b"
 
-TARGET_COUNTRIES = frozenset({
-    "en:united-states",
-    "en:canada",
-    "en:france",
-    "en:united-kingdom",
-    "en:germany",
-    "en:spain",
-    "en:italy",
-    "en:netherlands",
-    "en:belgium",
-    "en:switzerland",
-})
+TARGET_COUNTRIES = frozenset(
+    {
+        "en:united-states",
+        "en:canada",
+        "en:france",
+        "en:united-kingdom",
+        "en:germany",
+        "en:spain",
+        "en:italy",
+        "en:netherlands",
+        "en:belgium",
+        "en:switzerland",
+    }
+)
 
 
 class Command(BaseCommand):
@@ -31,23 +33,33 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--limit", type=int, default=None, metavar="N",
+            "--limit",
+            type=int,
+            default=None,
+            metavar="N",
             help="Stop after N products are upserted (for test runs)",
         )
         parser.add_argument(
-            "--dry-run", action="store_true",
+            "--dry-run",
+            action="store_true",
             help="Parse and log without writing to the database",
         )
         parser.add_argument(
-            "--skip-download", action="store_true",
+            "--skip-download",
+            action="store_true",
             help="Use the existing local .gz file, skip download",
         )
         parser.add_argument(
-            "--source", default=None, metavar="PATH",
+            "--source",
+            default=None,
+            metavar="PATH",
             help="Local .gz file path to use instead of downloading",
         )
         parser.add_argument(
-            "--batch-size", type=int, default=500, metavar="N",
+            "--batch-size",
+            type=int,
+            default=500,
+            metavar="N",
             help="Products per DB upsert batch (default: 500)",
         )
 
@@ -65,17 +77,21 @@ class Command(BaseCommand):
         elif not options["skip_download"]:
             self._download(OFF_URL, local_path)
         elif not local_path.exists():
-            self.stderr.write(self.style.ERROR(
-                f"No local file at {local_path}. Run without --skip-download first."
-            ))
+            self.stderr.write(
+                self.style.ERROR(
+                    f"No local file at {local_path}. Run without --skip-download first."
+                )
+            )
             return
 
         with open(local_path, "rb") as f:
             magic = f.read(2)
         if magic != GZIP_MAGIC:
-            self.stderr.write(self.style.ERROR(
-                f"{local_path} does not appear to be a valid gzip file (bad magic bytes)."
-            ))
+            self.stderr.write(
+                self.style.ERROR(
+                    f"{local_path} does not appear to be a valid gzip file (bad magic bytes)."
+                )
+            )
             return
 
         self._import(local_path, options)
@@ -134,31 +150,37 @@ class Command(BaseCommand):
                     continue
 
                 name = (
-                    record.get("product_name_en")
-                    or record.get("product_name")
-                    or ""
-                ).strip().replace("\x00", "")[:500]
+                    (record.get("product_name_en") or record.get("product_name") or "")
+                    .strip()
+                    .replace("\x00", "")[:500]
+                )
                 if not name:
                     counters["skipped_no_name"] += 1
                     continue
 
                 brands_raw = (record.get("brands") or "").strip()
-                brand = brands_raw.split(",")[0].strip().replace("\x00", "")[:255] if brands_raw else ""
+                brand = (
+                    brands_raw.split(",")[0].strip().replace("\x00", "")[:255] if brands_raw else ""
+                )
 
-                ingredients_text = (record.get("ingredients_text") or "").strip().replace("\x00", "")
+                ingredients_text = (
+                    (record.get("ingredients_text") or "").strip().replace("\x00", "")
+                )
 
                 if limit and (counters["upserted"] + len(batch)) >= limit:
                     break
 
-                batch.append(Product(
-                    barcode=barcode[:50],
-                    name=name,
-                    brand=brand,
-                    ingredients_text=ingredients_text,
-                    off_id=barcode[:255],
-                    created_at=now,
-                    updated_at=now,
-                ))
+                batch.append(
+                    Product(
+                        barcode=barcode[:50],
+                        name=name,
+                        brand=brand,
+                        ingredients_text=ingredients_text,
+                        off_id=barcode[:255],
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
 
                 if len(batch) >= batch_size:
                     self._flush(batch, dry_run, counters)

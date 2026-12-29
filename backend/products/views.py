@@ -51,15 +51,17 @@ class ProductLookupView(APIView):
         # ----------------------------------------------------------------
         result = classify(product.ingredients_text, brand=product.brand)
 
-        serializer = ProductVerdictSerializer({
-            "barcode": product.barcode,
-            "name": product.name,
-            "brand": product.brand,
-            "verdict": result.verdict.value,
-            "certifying_body": result.certifying_body,
-            "triggers": [
-                {"name": t.name, "reason": t.reason, "matched": t.matched}
-                for t in result.triggers
-            ],
-        })
+        serializer = ProductVerdictSerializer(
+            {
+                "barcode": product.barcode,
+                "name": product.name,
+                "brand": product.brand,
+                "verdict": result.verdict.value,
+                "certifying_body": result.certifying_body,
+                "triggers": [
+                    {"name": t.name, "reason": t.reason, "matched": t.matched}
+                    for t in result.triggers
+                ],
+            }
+        )
         return Response(serializer.data)

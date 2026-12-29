@@ -19,7 +19,7 @@ def _auth_client(user):
     """Return an APIClient with a valid JWT for the given user."""
     client = APIClient()
     refresh = RefreshToken.for_user(user)
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {str(refresh.access_token)}")
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh.access_token!s}")
     return client
 
 
@@ -60,9 +60,7 @@ class AppleAuthViewTest(TestCase):
     @patch("accounts.views.verify_apple_token")
     def test_valid_token_returns_jwt_pair(self, mock_verify):
         mock_verify.return_value = self._fake_claims()
-        response = self.client.post(
-            "/api/auth/apple/", {"identity_token": "valid.apple.token"}
-        )
+        response = self.client.post("/api/auth/apple/", {"identity_token": "valid.apple.token"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
@@ -87,17 +85,13 @@ class AppleAuthViewTest(TestCase):
     @patch("accounts.views.verify_apple_token")
     def test_invalid_token_returns_401(self, mock_verify):
         mock_verify.side_effect = pyjwt.InvalidSignatureError("bad signature")
-        response = self.client.post(
-            "/api/auth/apple/", {"identity_token": "forged.token.here"}
-        )
+        response = self.client.post("/api/auth/apple/", {"identity_token": "forged.token.here"})
         self.assertEqual(response.status_code, 401)
 
     @patch("accounts.views.verify_apple_token")
     def test_expired_token_returns_401(self, mock_verify):
         mock_verify.side_effect = pyjwt.ExpiredSignatureError("token expired")
-        response = self.client.post(
-            "/api/auth/apple/", {"identity_token": "expired.token.here"}
-        )
+        response = self.client.post("/api/auth/apple/", {"identity_token": "expired.token.here"})
         self.assertEqual(response.status_code, 401)
 
     @patch("accounts.views.verify_apple_token")
@@ -165,23 +159,17 @@ class ScanCreateViewTest(TestCase):
         )
 
     def test_unauthenticated_request_returns_401(self):
-        response = self.anon_client.post(
-            "/api/scans/", {"barcode": self.product.barcode}
-        )
+        response = self.anon_client.post("/api/scans/", {"barcode": self.product.barcode})
         self.assertIn(response.status_code, [401, 403])
 
     def test_authenticated_scan_creates_record(self):
         count_before = Scan.objects.count()
-        response = self.authed_client.post(
-            "/api/scans/", {"barcode": self.product.barcode}
-        )
+        response = self.authed_client.post("/api/scans/", {"barcode": self.product.barcode})
         self.assertEqual(response.status_code, 201)
         self.assertEqual(Scan.objects.count(), count_before + 1)
 
     def test_authenticated_scan_response_shape(self):
-        response = self.authed_client.post(
-            "/api/scans/", {"barcode": self.product.barcode}
-        )
+        response = self.authed_client.post("/api/scans/", {"barcode": self.product.barcode})
         self.assertEqual(response.status_code, 201)
         self.assertIn("id", response.data)
         self.assertIn("barcode", response.data)

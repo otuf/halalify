@@ -51,7 +51,8 @@ class AppleAuthView(APIView):
             # Log error TYPE only — never the token or any claim from it.
             logger.warning("Apple token verification failed: %s", type(exc).__name__)
             return Response({"error": "Authentication failed."}, status=401)
-        except Exception as exc:
+        # Catch everything on purpose: any unexpected failure must refuse the login.
+        except Exception as exc:  # noqa: BLE001
             logger.error(
                 "Unexpected error during Apple token verification: %s",
                 type(exc).__name__,
@@ -71,10 +72,12 @@ class AppleAuthView(APIView):
         )
 
         refresh = RefreshToken.for_user(user)
-        return Response({
-            "access": str(refresh.access_token),
-            "refresh": str(refresh),
-        })
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+            }
+        )
 
 
 class ScanCreateView(APIView):

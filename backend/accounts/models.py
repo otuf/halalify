@@ -36,6 +36,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 class Scan(models.Model):
     """Records each time a user scans a product — their personal history."""
+
     user = models.ForeignKey(
         User,
         on_delete=models.CASCADE,  # user deletes account → history goes with it (GDPR)

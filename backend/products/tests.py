@@ -1,11 +1,8 @@
-import json
-
 from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from accounts.models import User
 from products.classifier import (
     ClassificationResult,
     TriggeredIngredient,
@@ -14,7 +11,6 @@ from products.classifier import (
     parse_ingredients,
 )
 from products.models import Certification, Ingredient, Product
-
 
 # =============================================================================
 # Classifier unit tests
@@ -71,7 +67,7 @@ class ClassifierTest(TestCase):
     def setUp(self):
         # These already exist via the seed migration — fetch, don't re-create.
         self.pork_gelatin = Ingredient.objects.get(name="Pork Gelatin")  # HARAM
-        self.gelatin = Ingredient.objects.get(name="Gelatin")            # DOUBTFUL
+        self.gelatin = Ingredient.objects.get(name="Gelatin")  # DOUBTFUL
         self.natural_flavors = Ingredient.objects.get(name="Natural Flavors")  # DOUBTFUL
 
         # HALAL entries not in the seed data — needed for "clean product" tests.
@@ -260,12 +256,16 @@ class ProductLookupAPITest(TestCase):
         self.client = APIClient()
         # Halal ingredients for the test product
         Ingredient.objects.create(
-            name="API-Water", aliases=["water"],
-            category=Ingredient.Category.HALAL, reason="Halal.",
+            name="API-Water",
+            aliases=["water"],
+            category=Ingredient.Category.HALAL,
+            reason="Halal.",
         )
         Ingredient.objects.create(
-            name="API-Sugar", aliases=["sugar"],
-            category=Ingredient.Category.HALAL, reason="Halal.",
+            name="API-Sugar",
+            aliases=["sugar"],
+            category=Ingredient.Category.HALAL,
+            reason="Halal.",
         )
         self.product = Product.objects.create(
             barcode="012345678905",
