@@ -1,0 +1,223 @@
+# Checks every pull request into main, and main itself after each merge.
+# All jobs run in parallel. "CI passed" at the bottom is the one check that branch
+# protection requires, so add every new job to its "needs" list.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# The jobs only read the code, so the token GitHub gives them can't change anything.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: backend
+
+env:
+  PYTHON_VERSION: "3.13"
+  # Throwaway values for the temporary CI database. None of these are real secrets.
+  SECRET_KEY: ci-only-placeholder-not-a-real-key
+  DATABASE_URL: postgres://halalify:ci-only@localhost:5432/halalify
+
+# Actions are pinned to exact commits, so a hijacked version tag can't reach this repo.
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres: &postgres
+        image: postgres:16
+        env:
+          POSTGRES_DB: halalify
+          POSTGRES_USER: halalify
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U halalify"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements.txt
+      - run: python manage.py test
+
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Check for conflicts and for model changes without a migration
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply every migration to an empty database
+        run: python manage.py migrate --no-input
+
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install the pinned version of Ruff
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+      - name: Check style, and types on parameters and return values
+        run: ruff check --output-format github .
+      - name: Check formatting
+        run: ruff format --check .
+
+  types:
+    name: Types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commit before the change is needed to tell which variables are new.
+          fetch-depth: 2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Check that types are correct
+        run: mypy .
+      - name: Check that new variables have types
+        run: python ../.claude/hooks/check_types.py --since HEAD^1
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A secret that was added and later deleted is still leaked, so get every commit.
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+          rm gitleaks.tar.gz
+      - name: Scan the commits in this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --redact --verbose --no-banner --log-opts="$RANGE"
+      - name: Scan the full history of main
+        if: github.event_name == 'push'
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --redact --verbose --no-banner
+
+  audit:
+    name: Package vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install pip-audit==2.10.1
+      # This file includes requirements.txt, so production packages are covered too.
+      - run: pip-audit -r requirements-dev.txt
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          load: true
+          tags: halalify-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # A build can succeed and still crash on start, so ask the running server something.
+      # A badly formatted barcode gets a 400 without needing a database.
+      - name: Start the server and check that it answers
+        run: |
+          docker run --detach --name api --publish 8000:8000 \
+            --env SECRET_KEY --env DATABASE_URL --env ALLOWED_HOSTS=localhost halalify-api:ci
+          for _ in $(seq 1 30); do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8000/api/products/invalid/ || true)
+            if [ "$status" = "400" ]; then
+              echo "The server started and answered."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::The server did not answer as expected (last status: $status)."
+          docker logs api
+          exit 1
+
+  ci-passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    needs: [tests, migrations, lint, types, secrets, audit, docker]
+    # Without "always", a failed job would skip this one, and GitHub counts skipped as passed.
+    if: always()
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          ALL_PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+          RESULTS: ${{ join(needs.*.result, ', ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          [ "$ALL_PASSED" = "true" ]

@@ -1,0 +1,18 @@
+# Secrets and local settings must never end up in an image.
+.env
+.env.*
+
+# Local files the app does not need (data/ alone is about 11 GB).
+data/
+.venv/
+staticfiles/
+**/__pycache__/
+.mypy_cache/
+.ruff_cache/
+
+# Development-only files.
+requirements-dev.txt
+pyproject.toml
+**/tests.py
+Dockerfile
+.dockerignore

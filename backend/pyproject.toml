@@ -5,8 +5,9 @@ line-length = 100
 extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
-# Make sure import sorting (I) and common bug patterns (B) are always checked.
-extend-select = ["I", "B"]
+# Always check import sorting (I), common bug patterns (B), and that parameters and
+# return values have types (ANN).
+extend-select = ["I", "B", "ANN"]
 # RUF012 objects to class-level lists such as Meta.ordering, which is how Django
 # expects models and views to be configured.
 ignore = ["RUF012"]

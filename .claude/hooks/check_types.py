@@ -11,6 +11,10 @@ Checks 1 and 2 cover the whole file. Check 3 only covers lines changed since the
 commit, so older variables are left alone until someone edits them.
 
 Exit code 0 means everything passed. Exit code 2 sends the problems back to Claude.
+
+CI runs check 3 by itself on every file changed since a given commit, because it runs
+Ruff and Mypy separately:
+    python .claude/hooks/check_types.py --since HEAD^1
 """
 
 import ast
@@ -43,24 +47,23 @@ def run(command: list[str | Path]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=BACKEND, capture_output=True, text=True, check=False)
 
 
-def changed_lines(path: Path) -> set[int] | None:
+def changed_lines(path: Path, base: str) -> set[int] | None:
     """
-    Find which lines of a file are new or changed since the last commit.
+    Find which lines of a file are new or changed since a commit.
 
     Parameters:
         path: The file to compare with git.
+        base: The commit to compare with, such as "HEAD" for the last one.
 
     Returns:
-        The changed line numbers, or None if git does not know the file yet, which
-        means that every line in it is new.
+        The changed line numbers, or None if the file did not exist in that commit,
+        which means that every line in it is new.
     """
     if run(
-        ["git", "cat-file", "-e", f"HEAD:./{path.relative_to(BACKEND, walk_up=True)}"]
+        ["git", "cat-file", "-e", f"{base}:./{path.relative_to(BACKEND, walk_up=True)}"]
     ).returncode:
         return None
-    diff: str = run(
-        ["git", "diff", "--no-ext-diff", "--no-color", "-U0", "HEAD", "--", path]
-    ).stdout
+    diff: str = run(["git", "diff", "--no-ext-diff", "--no-color", "-U0", base, "--", path]).stdout
     lines: set[int] = set()
     # Each "@@ -a,b +c,d @@" header says that d lines starting at line c are new.
     for start, count in re.findall(r"^@@ .*?\+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
@@ -172,7 +175,7 @@ def known_names(scope: Scope, tree: ast.Module) -> set[str]:
     return names
 
 
-def untyped_variables(path: Path) -> list[str]:
+def untyped_variables(path: Path, base: str) -> list[str]:
     """
     Find new variables in a file that were created without a type.
 
@@ -180,12 +183,13 @@ def untyped_variables(path: Path) -> list[str]:
 
     Parameters:
         path: The Python file to check.
+        base: The commit to compare with. Only lines changed since then are checked.
 
     Returns:
         One message for each variable that is missing a type.
     """
     tree: ast.Module = ast.parse(path.read_text())
-    changed: set[int] | None = changed_lines(path)
+    changed: set[int] | None = changed_lines(path, base)
     scopes: list[Scope] = [
         node
         for node in ast.walk(tree)
@@ -208,6 +212,41 @@ def untyped_variables(path: Path) -> list[str]:
         f"{path.relative_to(PROJECT)}:{line}: variable `{name}` has no type. Write `{name}: SomeType = ...`"
         for line, name in sorted(problems)
     ]
+
+
+def check_since(base: str) -> int:
+    """
+    Check every Python file changed since a commit for new variables without a type.
+
+    Parameters:
+        base: The commit to compare with.
+
+    Returns:
+        0 if every new variable has a type, or 2 if some do not.
+    """
+    listing: subprocess.CompletedProcess[str] = run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-relative",
+            "--diff-filter=d",
+            base,
+            "--",
+            f"{PROJECT}/*.py",
+        ]
+    )
+    if listing.returncode:
+        raise RuntimeError(listing.stderr.strip())
+    problems: list[str] = []
+    for name in listing.stdout.splitlines():
+        if not SKIPPED_FOLDERS.intersection(Path(name).parts):
+            problems.extend(untyped_variables(PROJECT / name, base))
+    if problems:
+        print("Variables without a type\n" + "\n".join(problems), file=sys.stderr)
+        return 2
+    print("Every new variable has a type.")
+    return 0
 
 
 def main() -> int:
@@ -251,7 +290,7 @@ def main() -> int:
     # Ruff and Mypy already report files that Python cannot read.
     variables: list[str] = []
     try:
-        variables = untyped_variables(path)
+        variables = untyped_variables(path, "HEAD")
     except SyntaxError as error:
         variables = [f"{path.relative_to(PROJECT)}:{error.lineno}: syntax error: {error.msg}"]
     if variables:
@@ -266,6 +305,8 @@ def main() -> int:
 if __name__ == "__main__":
     # Any crash must also reach Claude, instead of looking like a pass.
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == "--since":
+            sys.exit(check_since(sys.argv[2]))
         sys.exit(main())
     except Exception as error:  # noqa: BLE001
         print(f"The type check could not run: {type(error).__name__}: {error}", file=sys.stderr)
