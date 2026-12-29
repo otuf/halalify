@@ -1,0 +1,34 @@
+# Dependabot opens pull requests that keep packages up to date. CI tests each one.
+# Regular updates wait a week after a release, in case a bad or hijacked version gets
+# pulled. Security fixes skip that wait.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # One pull request for small updates. Major versions each get their own.
+      python-packages:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+    ignore:
+      # Move to a new Python version by hand, because CI and pyproject.toml must match it.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]

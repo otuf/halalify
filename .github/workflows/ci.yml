@@ -1,4 +1,4 @@
-# Checks every pull request into main, and main itself after each merge.
+# Checks every pull request into main, main itself after each merge, and main once a week.
 # All jobs run in parallel. "CI passed" at the bottom is the one check that branch
 # protection requires, so add every new job to its "needs" list.
 name: CI
@@ -8,6 +8,9 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    # Mondays at 07:23 UTC. New vulnerabilities are published even when no code changes.
+    - cron: "23 7 * * 1"
 
 # The jobs only read the code, so the token GitHub gives them can't change anything.
 permissions:
@@ -148,7 +151,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/gitleaks" git . --redact --verbose --no-banner --log-opts="$RANGE"
       - name: Scan the full history of main
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: |
           "$RUNNER_TEMP/gitleaks" git . --redact --verbose --no-banner
 
@@ -168,6 +171,52 @@ jobs:
       - run: pip install pip-audit==2.10.1
       # This file includes requirements.txt, so production packages are covered too.
       - run: pip-audit -r requirements-dev.txt
+
+  production-settings:
+    name: Production settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements.txt
+      # This checks settings.py, not the real values on the server, which CI can't see.
+      - name: Check that security settings are on when DEBUG is off
+        env:
+          DEBUG: "False"
+          SECURE_SSL_REDIRECT: "True"
+          ALLOWED_HOSTS: example.com
+        run: SECRET_KEY=$(openssl rand -hex 32) python manage.py check --deploy --fail-level WARNING
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Needed to show the results on the pull request and in the Security tab.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
 
   docker:
     name: Docker build
@@ -207,7 +256,7 @@ jobs:
     name: CI passed
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    needs: [tests, migrations, lint, types, secrets, audit, docker]
+    needs: [tests, migrations, lint, types, secrets, audit, production-settings, codeql, docker]
     # Without "always", a failed job would skip this one, and GitHub counts skipped as passed.
     if: always()
     defaults:
