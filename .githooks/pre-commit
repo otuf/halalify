@@ -1,0 +1,20 @@
+#!/bin/bash
+# Git pre-commit hook: block commits that contain hardcoded secrets.
+#
+# Git runs this for every commit, whether it comes from a terminal, VS Code or
+# Claude Code. By this point the files are staged, so scanning those is enough.
+# Turn it on once per clone with: git config core.hooksPath .githooks
+
+# Apps launched outside a terminal may not have Homebrew on their PATH.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+if ! command -v gitleaks >/dev/null; then
+  echo "Commit blocked: gitleaks is not installed. Install it with: brew install gitleaks" >&2
+  exit 1
+fi
+
+# Secrets are redacted so they don't end up in terminal history or editor logs.
+if ! gitleaks git . --staged --no-banner --redact --verbose >&2; then
+  echo "Commit blocked: gitleaks found a possible secret, or the scan failed. See above." >&2
+  exit 1
+fi
