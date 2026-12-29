@@ -2,8 +2,8 @@ from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, Permis
 from django.db import models
 
 
-class UserManager(BaseUserManager):
-    def create_user(self, apple_user_id, **extra_fields):
+class UserManager(BaseUserManager["User"]):
+    def create_user(self, apple_user_id: str, **extra_fields: str | bool) -> "User":
         if not apple_user_id:
             raise ValueError("apple_user_id is required")
         user = self.model(apple_user_id=apple_user_id, **extra_fields)
@@ -11,7 +11,7 @@ class UserManager(BaseUserManager):
         user.save(using=self._db)
         return user
 
-    def create_superuser(self, apple_user_id, **extra_fields):
+    def create_superuser(self, apple_user_id: str, **extra_fields: str | bool) -> "User":
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         return self.create_user(apple_user_id, **extra_fields)
@@ -54,5 +54,5 @@ class Scan(models.Model):
         ordering = ["-scanned_at"]
         indexes = [models.Index(fields=["user", "-scanned_at"])]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user} → {self.product} at {self.scanned_at}"

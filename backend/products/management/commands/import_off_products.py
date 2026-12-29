@@ -2,9 +2,11 @@ import gzip
 import json
 import subprocess
 import sys
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import TypedDict, cast
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandParser
 from django.utils import timezone
 
 from products.models import Product
@@ -28,10 +30,20 @@ TARGET_COUNTRIES = frozenset(
 )
 
 
+class ImportOptions(TypedDict):
+    """The command-line options that this command accepts."""
+
+    limit: int | None
+    dry_run: bool
+    skip_download: bool
+    source: str | None
+    batch_size: int
+
+
 class Command(BaseCommand):
     help = "Import products from Open Food Facts JSONL export (US/Europe filter)"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--limit",
             type=int,
@@ -63,7 +75,8 @@ class Command(BaseCommand):
             help="Products per DB upsert batch (default: 500)",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: object, **raw_options: object) -> None:
+        options: ImportOptions = cast(ImportOptions, raw_options)
         # backend/data/ — already gitignored
         data_dir = Path(__file__).resolve().parents[3] / "data"
         data_dir.mkdir(exist_ok=True)
@@ -96,7 +109,7 @@ class Command(BaseCommand):
 
         self._import(local_path, options)
 
-    def _download(self, url, dest):
+    def _download(self, url: str, dest: Path) -> None:
         self.stdout.write(f"Downloading {url}")
         self.stdout.write(f"  → {dest}")
         # curl handles SSL correctly on macOS/Linux without extra cert config,
@@ -109,12 +122,12 @@ class Command(BaseCommand):
             raise RuntimeError(f"curl exited with code {result.returncode}")
         self.stdout.write(self.style.SUCCESS("Download complete."))
 
-    def _import(self, path, options):
+    def _import(self, path: Path, options: ImportOptions) -> None:
         limit = options["limit"]
         dry_run = options["dry_run"]
         batch_size = options["batch_size"]
 
-        counters = {
+        counters: dict[str, int] = {
             "scanned": 0,
             "skipped_country": 0,
             "skipped_no_barcode": 0,
@@ -124,7 +137,7 @@ class Command(BaseCommand):
         }
 
         now = timezone.now()
-        batch = []
+        batch: list[Product] = []
 
         mode = "DRY RUN — no DB writes" if dry_run else f"batch_size={batch_size}"
         self.stdout.write(f"Processing {path} [{mode}] ...")
@@ -198,7 +211,7 @@ class Command(BaseCommand):
         sys.stdout.write("\n")
         self._print_summary(counters, dry_run)
 
-    def _safe_lines(self, f, counters):
+    def _safe_lines(self, f: Iterable[str], counters: dict[str, int]) -> Iterator[str]:
         """Yield lines from a gzip file, stopping cleanly on a truncated stream."""
         try:
             for line in f:
@@ -207,7 +220,7 @@ class Command(BaseCommand):
         except (EOFError, gzip.BadGzipFile, OSError):
             pass
 
-    def _flush(self, batch, dry_run, counters):
+    def _flush(self, batch: list[Product], dry_run: bool, counters: dict[str, int]) -> None:
         if dry_run:
             counters["upserted"] += len(batch)
             return
@@ -222,7 +235,7 @@ class Command(BaseCommand):
         )
         counters["upserted"] += len(deduped)
 
-    def _print_summary(self, counters, dry_run):
+    def _print_summary(self, counters: dict[str, int], dry_run: bool) -> None:
         label = "DRY RUN complete" if dry_run else "Import complete"
         self.stdout.write(self.style.SUCCESS(f"\n{label}:"))
         self.stdout.write(f"  Lines scanned:          {counters['scanned']:>10,}")

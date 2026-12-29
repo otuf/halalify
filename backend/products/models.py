@@ -20,7 +20,7 @@ class Ingredient(models.Model):
         db_table = "products_ingredient"
         indexes = [models.Index(fields=["category"])]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.name} ({self.get_category_display()})"
 
 
@@ -44,7 +44,7 @@ class Certification(models.Model):
         db_table = "products_certification"
         unique_together = ("brand", "certifying_body")
 
-    def __str__(self):
+    def __str__(self) -> str:
         status = "certified" if self.certified else "not certified"
         return f"{self.brand} — {self.certifying_body} ({status})"
 
@@ -56,7 +56,7 @@ class Product(models.Model):
     brand = models.CharField(max_length=255, blank=True)
     # Raw ingredient string from Open Food Facts, e.g. "Water, Sugar, Salt, Natural Flavors"
     ingredients_text = models.TextField(blank=True)
-    ingredients = models.ManyToManyField(
+    ingredients: "models.ManyToManyField[Ingredient, ProductIngredient]" = models.ManyToManyField(
         Ingredient,
         through="ProductIngredient",
         blank=True,
@@ -70,7 +70,7 @@ class Product(models.Model):
     class Meta:
         db_table = "products_product"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.name} ({self.barcode})"
 
 

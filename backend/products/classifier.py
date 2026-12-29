@@ -117,7 +117,7 @@ def parse_ingredients(text: str) -> list[str]:
 # Token → Ingredient matching
 # ---------------------------------------------------------------------------
 
-_SEVERITY = {
+_SEVERITY: dict[str, int] = {
     Ingredient.Category.HARAM: 3,
     Ingredient.Category.DOUBTFUL: 2,
     Ingredient.Category.HALAL: 1,

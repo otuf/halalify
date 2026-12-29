@@ -13,7 +13,7 @@ class AppleAuthInputSerializer(serializers.Serializer):
 class ScanCreateInputSerializer(serializers.Serializer):
     barcode = serializers.CharField(max_length=14, min_length=8)
 
-    def validate_barcode(self, value):
+    def validate_barcode(self, value: str) -> str:
         if not BARCODE_RE.match(value):
             raise serializers.ValidationError("Barcode must be 8–14 digits (numeric only).")
         return value

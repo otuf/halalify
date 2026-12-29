@@ -6,7 +6,7 @@ from rest_framework.views import exception_handler
 logger = logging.getLogger(__name__)
 
 
-def handle_exception(exc, context):
+def handle_exception(exc: Exception, context: dict[str, object]) -> Response:
     """
     DRF exception handler that ensures internal details never reach the client.
 

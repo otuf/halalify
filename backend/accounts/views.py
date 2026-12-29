@@ -1,10 +1,13 @@
 import logging
+from typing import cast
 
 import jwt as pyjwt
 from django.conf import settings
+from django.db.models import QuerySet
 from rest_framework import generics
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -38,7 +41,7 @@ class AppleAuthView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [AppleAuthThrottle]
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         serializer = AppleAuthInputSerializer(data=request.data)
         if not serializer.is_valid():
             return Response({"error": "Invalid request."}, status=400)
@@ -86,7 +89,7 @@ class ScanCreateView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScanCreateThrottle]
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         serializer = ScanCreateInputSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(
@@ -101,7 +104,9 @@ class ScanCreateView(APIView):
         except Product.DoesNotExist:
             return Response({"error": "Product not found."}, status=404)
 
-        scan = Scan.objects.create(user=request.user, product=product)
+        # IsAuthenticated guarantees a real user here, never an anonymous one.
+        user: User = cast(User, request.user)
+        scan: Scan = Scan.objects.create(user=user, product=product)
 
         return Response(
             {
@@ -134,10 +139,8 @@ class ScanHistoryView(generics.ListAPIView):
     serializer_class = ScanItemSerializer
     pagination_class = ScanHistoryPagination
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Scan]:
+        # IsAuthenticated guarantees a real user here, never an anonymous one.
+        user: User = cast(User, self.request.user)
         # Hard isolation: scoped to request.user, no client-supplied filter.
-        return (
-            Scan.objects.filter(user=self.request.user)
-            .select_related("product")
-            .order_by("-scanned_at")
-        )
+        return Scan.objects.filter(user=user).select_related("product").order_by("-scanned_at")

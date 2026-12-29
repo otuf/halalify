@@ -1,4 +1,5 @@
-from unittest.mock import patch
+from typing import cast
+from unittest.mock import MagicMock, patch
 
 import jwt as pyjwt
 from django.conf import settings as django_settings
@@ -11,11 +12,11 @@ from accounts.models import Scan, User
 from products.models import Ingredient, Product
 
 
-def _make_user(apple_user_id="test_apple_user"):
+def _make_user(apple_user_id: str = "test_apple_user") -> User:
     return User.objects.create_user(apple_user_id=apple_user_id)
 
 
-def _auth_client(user):
+def _auth_client(user: User) -> APIClient:
     """Return an APIClient with a valid JWT for the given user."""
     client = APIClient()
     refresh = RefreshToken.for_user(user)
@@ -31,11 +32,15 @@ def _auth_client(user):
 class AppleAuthViewTest(TestCase):
     """Tests for Apple Sign In token exchange."""
 
-    def setUp(self):
+    client: APIClient
+
+    def setUp(self) -> None:
         self.client = APIClient()
         cache.clear()
 
-    def _fake_claims(self, sub="apple_uid_123", email="user@example.com"):
+    def _fake_claims(
+        self, sub: str = "apple_uid_123", email: str = "user@example.com"
+    ) -> dict[str, str]:
         return {
             "sub": sub,
             "email": email,
@@ -45,20 +50,20 @@ class AppleAuthViewTest(TestCase):
 
     # ---- Reachability without an existing token ----
 
-    def test_endpoint_is_reachable_without_bearer_token(self):
+    def test_endpoint_is_reachable_without_bearer_token(self) -> None:
         # AllowAny — should not return 403 (Forbidden).
         # Will return 400 (missing field) or 401 (bad token), never 403.
         response = self.client.post("/api/auth/apple/", {})
         self.assertNotEqual(response.status_code, 403)
 
-    def test_missing_identity_token_field_returns_400(self):
+    def test_missing_identity_token_field_returns_400(self) -> None:
         response = self.client.post("/api/auth/apple/", {})
         self.assertEqual(response.status_code, 400)
 
     # ---- Happy path ----
 
     @patch("accounts.views.verify_apple_token")
-    def test_valid_token_returns_jwt_pair(self, mock_verify):
+    def test_valid_token_returns_jwt_pair(self, mock_verify: MagicMock) -> None:
         mock_verify.return_value = self._fake_claims()
         response = self.client.post("/api/auth/apple/", {"identity_token": "valid.apple.token"})
         self.assertEqual(response.status_code, 200)
@@ -66,14 +71,14 @@ class AppleAuthViewTest(TestCase):
         self.assertIn("refresh", response.data)
 
     @patch("accounts.views.verify_apple_token")
-    def test_valid_token_creates_user_on_first_auth(self, mock_verify):
+    def test_valid_token_creates_user_on_first_auth(self, mock_verify: MagicMock) -> None:
         mock_verify.return_value = self._fake_claims(sub="new_apple_user")
         self.assertEqual(User.objects.filter(apple_user_id="new_apple_user").count(), 0)
         self.client.post("/api/auth/apple/", {"identity_token": "token"})
         self.assertEqual(User.objects.filter(apple_user_id="new_apple_user").count(), 1)
 
     @patch("accounts.views.verify_apple_token")
-    def test_second_auth_reuses_existing_user(self, mock_verify):
+    def test_second_auth_reuses_existing_user(self, mock_verify: MagicMock) -> None:
         User.objects.create_user(apple_user_id="existing_apple_user")
         mock_verify.return_value = self._fake_claims(sub="existing_apple_user")
         count_before = User.objects.count()
@@ -83,26 +88,26 @@ class AppleAuthViewTest(TestCase):
     # ---- Rejection of bad / forged / expired tokens ----
 
     @patch("accounts.views.verify_apple_token")
-    def test_invalid_token_returns_401(self, mock_verify):
+    def test_invalid_token_returns_401(self, mock_verify: MagicMock) -> None:
         mock_verify.side_effect = pyjwt.InvalidSignatureError("bad signature")
         response = self.client.post("/api/auth/apple/", {"identity_token": "forged.token.here"})
         self.assertEqual(response.status_code, 401)
 
     @patch("accounts.views.verify_apple_token")
-    def test_expired_token_returns_401(self, mock_verify):
+    def test_expired_token_returns_401(self, mock_verify: MagicMock) -> None:
         mock_verify.side_effect = pyjwt.ExpiredSignatureError("token expired")
         response = self.client.post("/api/auth/apple/", {"identity_token": "expired.token.here"})
         self.assertEqual(response.status_code, 401)
 
     @patch("accounts.views.verify_apple_token")
-    def test_invalid_token_does_not_create_user(self, mock_verify):
+    def test_invalid_token_does_not_create_user(self, mock_verify: MagicMock) -> None:
         mock_verify.side_effect = pyjwt.PyJWTError("verification failed")
         count_before = User.objects.count()
         self.client.post("/api/auth/apple/", {"identity_token": "forged"})
         self.assertEqual(User.objects.count(), count_before)
 
     @patch("accounts.views.verify_apple_token")
-    def test_401_response_body_contains_no_internal_details(self, mock_verify):
+    def test_401_response_body_contains_no_internal_details(self, mock_verify: MagicMock) -> None:
         mock_verify.side_effect = pyjwt.PyJWTError("internal error")
         response = self.client.post("/api/auth/apple/", {"identity_token": "bad"})
         self.assertEqual(response.status_code, 401)
@@ -116,11 +121,12 @@ class AppleAuthViewTest(TestCase):
     # ---- Throttle enforcement ----
 
     @patch("accounts.views.verify_apple_token")
-    def test_apple_auth_throttle_returns_429(self, mock_verify):
+    def test_apple_auth_throttle_returns_429(self, mock_verify: MagicMock) -> None:
         mock_verify.side_effect = pyjwt.PyJWTError("bad")
-        base = dict(django_settings.REST_FRAMEWORK)
+        base: dict[str, object] = dict(django_settings.REST_FRAMEWORK)
+        rates: dict[str, str] = cast(dict[str, str], base["DEFAULT_THROTTLE_RATES"])
         base["DEFAULT_THROTTLE_RATES"] = {
-            **base["DEFAULT_THROTTLE_RATES"],
+            **rates,
             "apple_auth": "3/minute",
         }
         cache.clear()
@@ -140,7 +146,7 @@ class AppleAuthViewTest(TestCase):
 class ScanCreateViewTest(TestCase):
     """Tests for POST /api/scans/"""
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.user = _make_user("scan_creator")
         self.authed_client = _auth_client(self.user)
         self.anon_client = APIClient()
@@ -158,17 +164,17 @@ class ScanCreateViewTest(TestCase):
             reason="Halal.",
         )
 
-    def test_unauthenticated_request_returns_401(self):
+    def test_unauthenticated_request_returns_401(self) -> None:
         response = self.anon_client.post("/api/scans/", {"barcode": self.product.barcode})
         self.assertIn(response.status_code, [401, 403])
 
-    def test_authenticated_scan_creates_record(self):
+    def test_authenticated_scan_creates_record(self) -> None:
         count_before = Scan.objects.count()
         response = self.authed_client.post("/api/scans/", {"barcode": self.product.barcode})
         self.assertEqual(response.status_code, 201)
         self.assertEqual(Scan.objects.count(), count_before + 1)
 
-    def test_authenticated_scan_response_shape(self):
+    def test_authenticated_scan_response_shape(self) -> None:
         response = self.authed_client.post("/api/scans/", {"barcode": self.product.barcode})
         self.assertEqual(response.status_code, 201)
         self.assertIn("id", response.data)
@@ -176,29 +182,29 @@ class ScanCreateViewTest(TestCase):
         self.assertIn("product_name", response.data)
         self.assertIn("scanned_at", response.data)
 
-    def test_scan_is_linked_to_authenticated_user(self):
+    def test_scan_is_linked_to_authenticated_user(self) -> None:
         self.authed_client.post("/api/scans/", {"barcode": self.product.barcode})
         scan = Scan.objects.get(product=self.product)
         self.assertEqual(scan.user, self.user)
 
-    def test_nonexistent_barcode_returns_404(self):
+    def test_nonexistent_barcode_returns_404(self) -> None:
         response = self.authed_client.post("/api/scans/", {"barcode": "999999999999"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.data["error"], "Product not found.")
 
-    def test_invalid_barcode_format_returns_400(self):
+    def test_invalid_barcode_format_returns_400(self) -> None:
         response = self.authed_client.post("/api/scans/", {"barcode": "ABCDEF"})
         self.assertEqual(response.status_code, 400)
 
-    def test_barcode_too_short_returns_400(self):
+    def test_barcode_too_short_returns_400(self) -> None:
         response = self.authed_client.post("/api/scans/", {"barcode": "123"})
         self.assertEqual(response.status_code, 400)
 
-    def test_missing_barcode_field_returns_400(self):
+    def test_missing_barcode_field_returns_400(self) -> None:
         response = self.authed_client.post("/api/scans/", {})
         self.assertEqual(response.status_code, 400)
 
-    def test_404_response_contains_no_internal_details(self):
+    def test_404_response_contains_no_internal_details(self) -> None:
         response = self.authed_client.post("/api/scans/", {"barcode": "999999999999"})
         body = response.content.decode()
         self.assertNotIn("Traceback", body)
@@ -213,7 +219,7 @@ class ScanCreateViewTest(TestCase):
 class ScanHistoryViewTest(TestCase):
     """Tests for GET /api/scans/history/"""
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.user1 = _make_user("history_user_1")
         self.user2 = _make_user("history_user_2")
         self.client1 = _auth_client(self.user1)
@@ -232,33 +238,33 @@ class ScanHistoryViewTest(TestCase):
         for _ in range(2):
             Scan.objects.create(user=self.user2, product=self.product)
 
-    def test_unauthenticated_request_returns_401(self):
+    def test_unauthenticated_request_returns_401(self) -> None:
         response = self.anon_client.get("/api/scans/history/")
         self.assertIn(response.status_code, [401, 403])
 
-    def test_returns_200_for_authenticated_user(self):
+    def test_returns_200_for_authenticated_user(self) -> None:
         response = self.client1.get("/api/scans/history/")
         self.assertEqual(response.status_code, 200)
 
-    def test_response_is_paginated(self):
+    def test_response_is_paginated(self) -> None:
         response = self.client1.get("/api/scans/history/")
         self.assertIn("count", response.data)
         self.assertIn("results", response.data)
 
     # ---- Critical: data isolation ----
 
-    def test_user1_sees_only_their_own_scans(self):
+    def test_user1_sees_only_their_own_scans(self) -> None:
         response = self.client1.get("/api/scans/history/")
         self.assertEqual(response.status_code, 200)
         # user1 has 3 scans, user2 has 2; total is 5 but user1 must see exactly 3
         self.assertEqual(response.data["count"], 3)
 
-    def test_user2_sees_only_their_own_scans(self):
+    def test_user2_sees_only_their_own_scans(self) -> None:
         response = self.client2.get("/api/scans/history/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 2)
 
-    def test_cross_user_data_isolation_explicit(self):
+    def test_cross_user_data_isolation_explicit(self) -> None:
         # Authenticate as user1, verify user2's scan count is NOT returned.
         r1 = self.client1.get("/api/scans/history/")
         r2 = self.client2.get("/api/scans/history/")
@@ -267,7 +273,7 @@ class ScanHistoryViewTest(TestCase):
         self.assertLess(r1.data["count"], 5)
         self.assertLess(r2.data["count"], 5)
 
-    def test_response_items_have_expected_fields(self):
+    def test_response_items_have_expected_fields(self) -> None:
         response = self.client1.get("/api/scans/history/")
         item = response.data["results"][0]
         self.assertIn("id", item)
@@ -275,7 +281,7 @@ class ScanHistoryViewTest(TestCase):
         self.assertIn("product_name", item)
         self.assertIn("scanned_at", item)
 
-    def test_history_ordered_newest_first(self):
+    def test_history_ordered_newest_first(self) -> None:
         response = self.client1.get("/api/scans/history/")
         timestamps = [item["scanned_at"] for item in response.data["results"]]
         self.assertEqual(timestamps, sorted(timestamps, reverse=True))

@@ -2,6 +2,7 @@ import logging
 import re
 
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -29,7 +30,7 @@ class ProductLookupView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ProductLookupAnonThrottle, ProductLookupUserThrottle]
 
-    def get(self, request, barcode: str):
+    def get(self, request: Request, barcode: str) -> Response:
         # ----------------------------------------------------------------
         # 1. Strict barcode validation at the edge — defense-in-depth even
         #    though the ORM prevents injection. Malformed input never reaches

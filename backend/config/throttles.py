@@ -1,5 +1,9 @@
+from typing import cast
+
+from rest_framework.request import Request
 from rest_framework.settings import api_settings
 from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle, UserRateThrottle
+from rest_framework.views import APIView
 
 
 class _DynamicRateMixin:
@@ -19,8 +23,12 @@ class _DynamicRateMixin:
 
     scope: str
 
-    def get_rate(self):
-        return api_settings.DEFAULT_THROTTLE_RATES.get(self.scope)
+    def get_rate(self) -> str | None:
+        # The type stubs describe rates as numbers, but ours are text like "60/minute".
+        rates: dict[str, str | None] = cast(
+            dict[str, str | None], api_settings.DEFAULT_THROTTLE_RATES
+        )
+        return rates.get(self.scope)
 
 
 class ProductLookupAnonThrottle(_DynamicRateMixin, AnonRateThrottle):
@@ -84,7 +92,7 @@ class AppleAuthThrottle(_DynamicRateMixin, SimpleRateThrottle):
 
     scope = "apple_auth"
 
-    def get_cache_key(self, request, view):
+    def get_cache_key(self, request: Request, view: APIView) -> str:
         return self.cache_format % {
             "scope": self.scope,
             "ident": self.get_ident(request),
