@@ -10,3 +10,18 @@ extend-select = ["I", "B"]
 # RUF012 objects to class-level lists such as Meta.ordering, which is how Django
 # expects models and views to be configured.
 ignore = ["RUF012"]
+
+[tool.mypy]
+python_version = "3.13"
+# These plugins teach Mypy how Django models and REST Framework views work.
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+disallow_untyped_defs = true
+exclude = ["migrations/"]
+
+[tool.django-stubs]
+django_settings_module = "config.settings"
+
+[[tool.mypy.overrides]]
+# django-environ does not publish type information.
+module = "environ"
+ignore_missing_imports = true

@@ -20,6 +20,7 @@ Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a pro
 | Login | Sign in with Apple, then our own JWTs |
 | Product data | One-time import from Open Food Facts |
 | Linting and formatting | Ruff, configured in `backend/pyproject.toml` |
+| Type checking | Mypy with Django support, same config file |
 | iOS app | Swift and SwiftUI (not started) |
 | Cache | Redis (planned, not connected) |
 | Hosting | Railway (planned) |
@@ -82,7 +83,7 @@ These rules apply to all new code and to any function you change.
 
 **Comment every function.** Write a multi-line docstring in plain English that a beginner could follow. Say what the function does, then describe its parameters and what it returns. Inside the function, only comment on *why* something is done when it isn't obvious.
 
-**Write every type explicitly.** This covers every new variable, parameter and return value, including `-> None`. Use modern syntax such as `str | None` and `list[str]`, and avoid `Any`. The only exceptions are loop variables, which Python can't annotate inline, and Django model fields, serializer fields and `Meta` options.
+**Write every type explicitly.** This covers every new variable, parameter and return value, including `-> None`. Use modern syntax such as `str | None` and `list[str]`, and avoid `Any`. The only exceptions are loop variables and unpacked tuples, which Python can't annotate inline, and Django model fields, serializer fields, `Meta` options and enum members. A hook checks this after every edit: fix what it reports right away, with the real type and never with `Any` or `# type: ignore`.
 
 ```python
 def count_haram(ingredients: list[Ingredient]) -> int:
