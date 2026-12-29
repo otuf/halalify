@@ -78,7 +78,7 @@ ruff check .                                           # lint
 - API tests should cover success, bad input, and access without login or to another user's data.
 - Never call Apple or any other outside service from a test. Mock it.
 - Before calling work done, run all the tests and `ruff check .`, and report any failures.
-- `main` is protected. Work on a branch and open a pull request: it can only merge once the "CI passed" check is green.
+- The owner pushes straight to `main`, with no pull request. CI runs after each push, so run all the checks locally first, then confirm "CI passed" is green and fix any failure right away. Pull requests from anyone else, including Dependabot, must be green before they merge.
 - Add new packages to `requirements.txt` (production) or `requirements-dev.txt` (tools) with an exact version. CI fails on packages with known vulnerabilities.
 
 ## Code style

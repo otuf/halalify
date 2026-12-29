@@ -1,4 +1,4 @@
-# Checks every pull request into main, main itself after each merge, and main once a week.
+# Checks every pull request into main, main itself after each push, and main once a week.
 # All jobs run in parallel. "CI passed" at the bottom is the one check that branch
 # protection requires, so add every new job to its "needs" list.
 name: CI
