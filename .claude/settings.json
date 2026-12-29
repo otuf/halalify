@@ -10,6 +10,13 @@
             "timeout": 60,
             "onFailure": "block",
             "statusMessage": "Checking for secrets..."
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/confirm_commit.py\"",
+            "timeout": 10,
+            "onFailure": "block",
+            "statusMessage": "Checking for commits..."
           }
         ]
       }
