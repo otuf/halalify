@@ -15,7 +15,7 @@ Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a pro
 
 | Part | Choice |
 |---|---|
-| Backend | Python 3.13, Django 5.1, Django REST Framework, in `backend/` |
+| Backend | Python 3.13, Django 5.2, Django REST Framework, in `backend/` |
 | Database | PostgreSQL 16, in Docker for local development |
 | Login | Sign in with Apple, then our own JWTs |
 | Product data | One-time import from Open Food Facts |
@@ -23,6 +23,8 @@ Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a pro
 | Type checking | Mypy with Django support, same config file |
 | iOS app | Swift and SwiftUI (not started) |
 | Cache | Redis (planned, not connected) |
+| Production image | `backend/Dockerfile`, served by Gunicorn |
+| CI | GitHub Actions, in `.github/workflows/ci.yml` |
 | Hosting | Railway (planned) |
 
 Where things are in `backend/`:
@@ -76,6 +78,8 @@ ruff check .                                           # lint
 - API tests should cover success, bad input, and access without login or to another user's data.
 - Never call Apple or any other outside service from a test. Mock it.
 - Before calling work done, run all the tests and `ruff check .`, and report any failures.
+- `main` is protected. Work on a branch and open a pull request: it can only merge once the "CI passed" check is green.
+- Add new packages to `requirements.txt` (production) or `requirements-dev.txt` (tools) with an exact version. CI fails on packages with known vulnerabilities.
 
 ## Code style
 
