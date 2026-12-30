@@ -90,16 +90,17 @@ Returns a product with its verdict and the ingredients behind it. It works witho
 | `verdict` | `halal`, `haram` or `doubtful` |
 | `certifying_body` | Who certified the brand, when that made the product Halal. Otherwise `null` |
 | `triggers` | The ingredients that caused the verdict, each with a reason. Empty for Halal |
-| `matched` | `false` when the ingredient isn't in our database, or the product has no ingredient data |
+| `matched` | `false` when the ingredient isn't in our database, or the product's ingredient data is missing or looks incomplete |
 
 The verdict is worked out in this order:
 
 1. No ingredient data: **Doubtful**.
 2. Any Haram ingredient: **Haram**, showing the first one found.
 3. Any unknown ingredient: **Doubtful**, listing every unknown and Doubtful ingredient. A certification doesn't change this.
-4. The brand is certified: **Halal**.
-5. Any Doubtful ingredient: **Doubtful**, listing all of them.
-6. Otherwise: **Halal**.
+4. Only one ingredient, and the product's name doesn't mention it: **Doubtful**, because the data is probably incomplete. A certification doesn't change this.
+5. The brand is certified: **Halal**.
+6. Any Doubtful ingredient: **Doubtful**, listing all of them.
+7. Otherwise: **Halal**.
 
 **Errors:** `400` the barcode isn't 8 to 14 digits, `404` we don't have the product.
 

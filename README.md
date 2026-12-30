@@ -7,9 +7,9 @@ It is for Muslim shoppers in the US and Europe, where labels are full of ingredi
 unclear source, such as gelatin, enzymes and natural flavors.
 
 > **Status: early development.** The backend API works, but the iPhone app hasn't been
-> started. Verdicts aren't reliable yet: many products are wrongly marked Haram, because the
-> matching picks up parts of words ("vinegar" contains "vin", French for wine). Don't use it
-> to decide what to eat.
+> started. Verdicts aren't reliable yet. Many products are Doubtful only because our
+> ingredient list is still short. A few may be wrongly marked Halal, because the label data
+> we import can leave ingredients out. Don't use it to decide what to eat.
 
 ## How it works
 
@@ -22,8 +22,8 @@ unclear source, such as gelatin, enzymes and natural flavors.
 | Verdict | When you get it |
 |---|---|
 | Haram | At least one ingredient is Haram. A certification never changes this. |
-| Doubtful | An ingredient is unclear or unknown, or the product has no ingredient data. |
-| Halal | Every ingredient is known to be Halal, or the brand is certified and has no Haram or unknown ingredients. |
+| Doubtful | An ingredient is unclear or unknown, or the ingredient data is missing or looks incomplete. |
+| Halal | The ingredient data looks complete, and every ingredient is known to be Halal or the brand is certified with no Haram or unknown ingredients. |
 
 ### Example
 

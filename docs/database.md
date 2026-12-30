@@ -122,7 +122,9 @@ Django applies these delete rules, not PostgreSQL. In a `psql` prompt, deleting 
 
 ### Good to know
 
-- **Verdicts are not stored.** [classifier.py](../backend/products/classifier.py) works out the verdict on every lookup from `products_product.ingredients_text`, `products_ingredient` and `products_certification`.
+- **Verdicts are not stored.** [classifier.py](../backend/products/classifier.py) works out the verdict on every lookup from `products_product` (`ingredients_text`, `name` and `brand`), `products_ingredient` and `products_certification`.
+- **A Halal ingredient's names must match the whole ingredient.** Haram and Doubtful names can match anywhere in it, as whole words. [spec.md](spec.md) section 3 has all the matching rules.
+- **An alias ending in `*` matches any word that starts with it.** `schwein*` matches "Schweinegelatine". Use it only when every such word means the same thing: `porcin*` would also match porcini mushrooms.
 - **`products_productingredient` is not used yet.** The table exists, but no code reads or writes it.
 - **Certifications match on brand name only.** The comparison ignores upper and lower case, but any other spelling difference means no match.
 

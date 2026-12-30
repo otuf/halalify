@@ -55,10 +55,17 @@ for each ingredient in product.ingredients:
     if ingredient is in no list: mark as unknown and as doubtful_candidate
 
 if any ingredient is unknown: return DOUBTFUL (even if the brand is certified)
+elif there is only one ingredient and product.name doesn't mention it: return DOUBTFUL (the label data is probably incomplete)
 elif product.brand has active certification (in certifications table): return HALAL (cite certifying body)
 elif doubtful_candidates is empty: return HALAL
 else: return DOUBTFUL (list which ingredient(s) triggered it, and plain-language reason for each)
 ```
+
+### How an ingredient is matched
+- Names are compared as whole words, never as parts of words. "Rum" is not in "durum".
+- A Haram or Doubtful name counts anywhere in the ingredient. A Halal name only counts when it is the **entire** ingredient, so "water with chicken fat" isn't Halal because of "water".
+- A longer name beats a shorter one inside it: "red wine vinegar" is matched as wine vinegar, not wine.
+- If several names still match, the strictest category wins.
 
 ### Three ingredient categories
 1. **Clearly Haram** — pork and pork derivatives (lard, pork gelatin, pork enzymes), alcohol as a deliberate ingredient (not trace/cooked-off), blood, carnivorous animal byproducts. Finite, well-known list.
@@ -73,7 +80,7 @@ else: return DOUBTFUL (list which ingredient(s) triggered it, and plain-language
    - Whey (depends on rennet source used)
 
 ### Data tables needed
-- **Ingredient classification table**: ingredient name/E-number → category (Haram/Halal/Doubtful) → plain-language reason. Seed by hand (~30-50 entries) from published halal-ingredient guides (IFANCA, JAKIM, academic sources) before writing the classifier logic against it.
+- **Ingredient classification table**: ingredient name/E-number → category (Haram/Halal/Doubtful) → plain-language reason. Seeded by hand from published halal-ingredient guides (IFANCA, JAKIM, academic sources). It has about 110 entries, with names in English, French, German, Spanish, Italian and Dutch. The Halal entries were chosen from general knowledge and still need checking against a published guide.
 - **Certification table**: brand/product → certifying body → certified (bool) → source/verification link. Starts mostly empty in v1 — this is what resolves Doubtful cases over time, grows via v2 community contributions.
 
 ### Failure mode philosophy

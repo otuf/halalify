@@ -10,6 +10,7 @@ from products.classifier import (
     TriggeredIngredient,
     Verdict,
     classify,
+    classify_ingredient,
     parse_ingredients,
 )
 from products.models import Certification, Ingredient, Product
@@ -54,6 +55,52 @@ class IngredientParserTest(TestCase):
 
     def test_whitespace_only_returns_empty_list(self) -> None:
         self.assertEqual(parse_ingredients("   "), [])
+
+    def test_no_ingredient_is_lost(self) -> None:
+        """
+        Check that odd punctuation on a label never makes an ingredient disappear.
+
+        A lost ingredient could be the Haram one, which would make the verdict wrong.
+
+        Returns:
+            Nothing. The test fails if any ingredient is missing or badly split.
+        """
+        cases: dict[str, list[str]] = {
+            "Sugar), Pork, Salt": ["Sugar", "Pork", "Salt"],
+            "Sugar (cane, pork": ["Sugar", "cane", "pork"],
+            "Sauce (Water, Salt (Sea Salt)), Pork": ["Sauce", "Water", "Salt", "Sea Salt", "Pork"],
+            "Flour [Wheat, Iron], Salt": ["Flour", "Wheat", "Iron", "Salt"],
+            "Sauce {Water; Lard}; Salt": ["Sauce", "Water", "Lard", "Salt"],
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(parse_ingredients(text), expected)
+
+    def test_percentages_are_not_ingredients(self) -> None:
+        """
+        Check that an amount such as "5%" isn't treated as an ingredient of its own.
+
+        Returns:
+            Nothing. The test fails if an amount is split up or listed separately.
+        """
+        cases: dict[str, list[str]] = {
+            "Sugar (5%), Salt": ["Sugar", "Salt"],
+            "Sel 1,5%, Eau": ["Sel 1,5%", "Eau"],
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(parse_ingredients(text), expected)
+
+    def test_bare_numbers_are_kept(self) -> None:
+        """
+        Check that a number without a percent sign stays in the list.
+
+        Some labels write E-numbers without the E, so "120" can mean carmine.
+
+        Returns:
+            Nothing. The test fails if the number is dropped.
+        """
+        self.assertEqual(parse_ingredients("Sugar, 120"), ["Sugar", "120"])
 
 
 class ClassifierTest(TestCase):
@@ -275,6 +322,371 @@ class ClassifierTest(TestCase):
 
 
 # =============================================================================
+# Single-ingredient tests
+# =============================================================================
+
+
+class IngredientClassifierTest(TestCase):
+    """Tests for classify_ingredient(), using only the ingredients our migrations add."""
+
+    all_ingredients: list[Ingredient]
+
+    def setUp(self) -> None:
+        """
+        Load the seeded ingredients once for each test.
+
+        Returns:
+            Nothing. The ingredients are stored on self.all_ingredients.
+        """
+        self.all_ingredients = list(Ingredient.objects.all())
+
+    def assert_all(self, verdict: Verdict, tokens: list[str]) -> None:
+        """
+        Check that every ingredient in a list gets the same verdict.
+
+        Parameters:
+            verdict: The verdict every ingredient should get.
+            tokens: The ingredients to classify, one at a time.
+
+        Returns:
+            Nothing. Each wrong ingredient is reported as its own failure.
+        """
+        for token in tokens:
+            with self.subTest(ingredient=token):
+                result: ClassificationResult = classify_ingredient(token, self.all_ingredients)
+                blamed: list[str] = [t.name for t in result.triggers]
+                self.assertEqual(result.verdict, verdict, f"{token!r} was blamed on {blamed}")
+
+    def test_haram_term_inside_a_longer_word_is_not_haram(self) -> None:
+        """
+        Check words that only contain a Haram term by accident, like "rum" in "durum".
+
+        Returns:
+            Nothing. The test fails if any of them comes back Haram.
+        """
+        tokens: list[str] = [
+            "vinegar",
+            "riboflavin",
+            "bovine",
+            "durum wheat",
+            "lactosérum",
+            "extra virgin olive oil",
+            "huile végétale",
+            "origine",
+            "ginger",
+            "kale",
+            "sale",
+            "champignons",
+            "graham flour",
+            "porcini",
+            "collard greens",
+            "Erdbeeren",
+        ]
+        for token in tokens:
+            with self.subTest(ingredient=token):
+                result: ClassificationResult = classify_ingredient(token, self.all_ingredients)
+                blamed: list[str] = [t.name for t in result.triggers]
+                self.assertNotEqual(result.verdict, Verdict.HARAM, f"blamed on {blamed}")
+
+    def test_haram_ingredients(self) -> None:
+        """
+        Check that real Haram ingredients are caught, in every language we cover.
+
+        Returns:
+            Nothing. The test fails if any of them isn't Haram.
+        """
+        self.assert_all(
+            Verdict.HARAM,
+            [
+                "pork",
+                "PORK",
+                "smoked pork fat",
+                "pork-derived gelatin",
+                "hams",
+                "lard",
+                "bacon bits",
+                "dried blood",
+                "red wine",
+                "wine 5%",
+                "beer",
+                "rum",
+                "ethyl alcohol",
+                "alcool éthylique",
+                "aged Kentucky bourbon",
+                "chocolate liqueur",
+                "porcine pepsin",
+                "porcine lipase",
+                "pork and gelatin",
+                # Label formatting stuck to the word.
+                "_lardons_",
+                "pork*",
+                "porc10%",
+                # Other languages, including German and Dutch joined words.
+                "viande de porc",
+                "vin blanc",
+                "rhum",
+                "manteca de cerdo",
+                "jamón",
+                "vino",
+                "carne di suino",
+                "Schweinegelatine",
+                "Schweinefleisch",
+                "varkensvlees",
+            ],
+        )
+
+    def test_halal_ingredients(self) -> None:
+        """
+        Check that plain Halal ingredients come back Halal, in every language we cover.
+
+        Returns:
+            Nothing. The test fails if any of them isn't Halal.
+        """
+        self.assert_all(
+            Verdict.HALAL,
+            [
+                "water",
+                "Sugar",
+                "sugar 5%",
+                "_milk_",
+                "almonds",
+                "organic cane sugar",
+                "durum wheat semolina",
+                "extra virgin olive oil",
+                "distilled vinegar",
+                "vinaigre d'alcool",
+                "soy lecithin",
+                "citric acid",
+                "E330",
+                "blood orange",
+                "chocolate liquor",
+                "eau",
+                "farine de blé",
+                "Zucker",
+                "Weizenmehl",
+                "azúcar",
+                "manteca de cacao",
+                "acqua",
+                "zout",
+            ],
+        )
+
+    def test_doubtful_ingredients(self) -> None:
+        """
+        Check that ingredients we can't be sure about come back Doubtful.
+
+        Returns:
+            Nothing. The test fails if any of them is Halal or Haram.
+        """
+        self.assert_all(
+            Verdict.DOUBTFUL,
+            [
+                "gelatin",
+                "beef gelatin",
+                "E471",
+                "E-471",
+                "e 471",
+                "lecithin",
+                "natural flavors",
+                "red wine vinegar",
+                "vinaigre de vin blanc",
+                "turkey ham",
+                "jambon de dinde",
+                "ginger ale",
+                # Bourbon vanilla is named after an island, not the drink.
+                "extrait de vanille Bourbon",
+                "Bourbon-Vanilleschoten",
+                "manteca",
+                "riboflavin",
+                "Xanthoflavorex-9000",
+            ],
+        )
+
+    def test_halal_word_inside_a_mixed_ingredient_is_not_halal(self) -> None:
+        """
+        Check that one Halal word can't make a whole mixed ingredient Halal.
+
+        This is the most important rule here: calling something Halal by mistake is
+        the worst error the app can make.
+
+        Returns:
+            Nothing. The test fails if any of them comes back Halal.
+        """
+        self.assert_all(
+            Verdict.DOUBTFUL,
+            [
+                "water with chicken fat",
+                "sugar and beef tallow",
+                "milk protein",
+                "salt cured beef",
+                "soy lecithin and gelatin",
+                "blood orange flavor",
+            ],
+        )
+
+    def test_doubtful_reason_names_the_right_ingredient(self) -> None:
+        """
+        Check that the most precise ingredient is the one shown to the user.
+
+        Returns:
+            Nothing. The test fails if a different ingredient is blamed.
+        """
+        cases: dict[str, str] = {
+            "red wine vinegar": "Wine Vinegar",
+            "E-471": "Mono- and Diglycerides",
+            "pork gelatin": "Pork Gelatin",
+        }
+        for token, expected in cases.items():
+            with self.subTest(ingredient=token):
+                result: ClassificationResult = classify_ingredient(token, self.all_ingredients)
+                self.assertEqual([t.name for t in result.triggers], [expected])
+
+    def test_seeded_terms_do_not_hide_haram_ones(self) -> None:
+        """
+        Check that no seeded Halal or Doubtful term quietly contains a Haram one.
+
+        A longer term beats a shorter one inside it, so an alias like "porcine
+        pepsin" on a Doubtful ingredient would stop "porcine" from being Haram.
+
+        Returns:
+            Nothing. The test fails if a term does this without being approved below.
+        """
+        approved: set[str] = {
+            "Wine Vinegar",  # Scholars disagree about it.
+            "Turkey, Chicken or Beef Ham",  # Not pork.
+            "Ginger Ale and Root Beer",  # Soft drinks, not alcohol.
+            "Cocoa",  # "Chocolate liquor" is ground cocoa beans.
+            "Orange",  # "Blood orange" is a fruit.
+            "Vanilla Extract",  # "Bourbon vanilla" is a kind of vanilla bean.
+        }
+        haram: list[Ingredient] = [
+            i for i in self.all_ingredients if i.category == Ingredient.Category.HARAM
+        ]
+        for ingredient in self.all_ingredients:
+            if ingredient.category == Ingredient.Category.HARAM or ingredient.name in approved:
+                continue
+            for term in [ingredient.name, *ingredient.aliases]:
+                with self.subTest(ingredient=ingredient.name, term=term):
+                    # Checking against Haram ingredients alone shows what the term hides.
+                    result: ClassificationResult = classify_ingredient(term, haram)
+                    self.assertNotEqual(result.verdict, Verdict.HARAM)
+
+
+class SeededProductTest(TestCase):
+    """Tests for whole products, using only the ingredients our migrations add."""
+
+    def test_verdict_for_whole_labels(self) -> None:
+        """
+        Check the verdict for complete labels, including ones that used to be wrong.
+
+        Returns:
+            Nothing. The test fails if any label gets a different verdict.
+        """
+        cases: dict[str, Verdict] = {
+            "Water, Sugar, Salt": Verdict.HALAL,
+            "100% Durum Wheat Semolina, Water.": Verdict.HALAL,
+            "White distilled vinegar (diluted with water to 5% acidity)": Verdict.DOUBTFUL,
+            "Water, Sugar, Gelatin": Verdict.DOUBTFUL,
+            "Sugar), Pork, Salt": Verdict.HARAM,
+            "Sugar (cane, pork": Verdict.HARAM,
+            "Sucre, eau, viande de porc": Verdict.HARAM,
+            "5%": Verdict.DOUBTFUL,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(classify(text).verdict, expected)
+
+    def test_single_ingredient_named_in_the_product_is_halal(self) -> None:
+        """
+        Check that a plain product such as a bag of sugar can still be Halal.
+
+        The name and the label may use different languages or plurals.
+
+        Returns:
+            Nothing. The test fails if any of these products isn't Halal.
+        """
+        products: list[tuple[str, str]] = [
+            ("Granulated Sugar", "Sugar."),
+            ("Raw Almonds", "almonds"),
+            ("Miel de lavande", "Miel 100%"),
+            ("Extra Virgin Olive Oil", "Organic extra virgin olive oil"),
+            ("Zwiebeln", "Onion"),
+        ]
+        for name, text in products:
+            with self.subTest(name=name, text=text):
+                result: ClassificationResult = classify(text, product_name=name)
+                self.assertEqual(result.verdict, Verdict.HALAL)
+                self.assertEqual(result.triggers, [])
+
+    def test_single_ingredient_not_named_in_the_product_is_doubtful(self) -> None:
+        """
+        Check that a label with one unexpected ingredient is treated as incomplete.
+
+        These are real products. The candy contains gelatin that its data leaves out.
+
+        Returns:
+            Nothing. The test fails if any of them comes back Halal.
+        """
+        products: list[tuple[str, str]] = [
+            ("Haribo Starmix", "glucose syrup"),
+            ("Strong Extra Mature Cheddar", "cow's milk."),
+            ("Saint-Bertin French Lager", "barley"),
+            ("Chicken Broth", "wheat"),
+            ("Haribo Starmix", "glucose syrup, Glucose Syrup"),
+            # With no name there is nothing to compare the ingredient with.
+            ("", "sugar"),
+        ]
+        for name, text in products:
+            with self.subTest(name=name, text=text):
+                result: ClassificationResult = classify(text, product_name=name)
+                self.assertEqual(result.verdict, Verdict.DOUBTFUL)
+
+    def test_incomplete_label_explains_itself(self) -> None:
+        """
+        Check that the user sees the ingredient and why it wasn't enough.
+
+        Returns:
+            Nothing. The test fails if the ingredient or the reason is missing.
+        """
+        result: ClassificationResult = classify("glucose syrup", product_name="Haribo Starmix")
+        self.assertEqual([t.name for t in result.triggers], ["glucose syrup"])
+        self.assertIn("only one ingredient", result.triggers[0].reason)
+        self.assertFalse(result.triggers[0].matched)
+
+    def test_certification_does_not_override_an_incomplete_label(self) -> None:
+        """
+        Check that a certified brand stays Doubtful when its label looks incomplete.
+
+        A certification only counts when every ingredient is known.
+
+        Returns:
+            Nothing. The test fails if a certification makes either product Halal.
+        """
+        Certification.objects.create(
+            brand="CertBrand",
+            certifying_body=Certification.CertifyingBody.IFANCA,
+            certified=True,
+        )
+        for text in ["glucose syrup", "gelatin"]:
+            with self.subTest(text=text):
+                result: ClassificationResult = classify(
+                    text, brand="CertBrand", product_name="Gummy Mix"
+                )
+                self.assertEqual(result.verdict, Verdict.DOUBTFUL)
+                self.assertIsNone(result.certifying_body)
+
+    def test_single_haram_ingredient_is_still_haram(self) -> None:
+        """
+        Check that the incomplete label rule never softens a Haram verdict.
+
+        Returns:
+            Nothing. The test fails if the product isn't Haram.
+        """
+        result: ClassificationResult = classify("pork", product_name="Crispy Snack")
+        self.assertEqual(result.verdict, Verdict.HARAM)
+
+
+# =============================================================================
 # Product API integration tests
 # =============================================================================
 
@@ -330,6 +742,41 @@ class ProductLookupAPITest(TestCase):
         self.assertEqual(response.data["verdict"], "haram")
         self.assertEqual(len(response.data["triggers"]), 1)
         self.assertEqual(response.data["triggers"][0]["name"], "Lard")
+
+    def test_durum_wheat_is_not_reported_as_liquor(self) -> None:
+        """
+        Check through the API that "durum" isn't mistaken for "rum".
+
+        Returns:
+            Nothing. The test fails if the product comes back Haram.
+        """
+        Product.objects.create(
+            barcode="0804271112475",
+            name="Durum Wheat Pasta",
+            ingredients_text="100% Durum Wheat Semolina, Water.",
+        )
+        response = self.client.get("/api/products/0804271112475/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["verdict"], "halal")
+        self.assertEqual(response.data["triggers"], [])
+
+    def test_incomplete_label_is_doubtful(self) -> None:
+        """
+        Check through the API that the product's name is used to spot missing ingredients.
+
+        Returns:
+            Nothing. The test fails if either product gets the wrong verdict.
+        """
+        products: list[tuple[str, str, str, str]] = [
+            ("5012035972035", "Haribo Starmix", "glucose syrup", "doubtful"),
+            ("0085239363195", "Granulated Sugar", "Sugar.", "halal"),
+        ]
+        for barcode, name, text, expected in products:
+            with self.subTest(name=name):
+                Product.objects.create(barcode=barcode, name=name, ingredients_text=text)
+                response = self.client.get(f"/api/products/{barcode}/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["verdict"], expected)
 
     # ---- Input validation: barcode format ----
 

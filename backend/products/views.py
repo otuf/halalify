@@ -50,7 +50,7 @@ class ProductLookupView(APIView):
         # ----------------------------------------------------------------
         # 3. Classify and return.
         # ----------------------------------------------------------------
-        result = classify(product.ingredients_text, brand=product.brand)
+        result = classify(product.ingredients_text, brand=product.brand, product_name=product.name)
 
         serializer = ProductVerdictSerializer(
             {
