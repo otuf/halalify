@@ -3,6 +3,7 @@ from typing import cast
 from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.test import TestCase
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from products.classifier import (
@@ -755,7 +756,7 @@ class ProductLookupAPITest(TestCase):
             name="Durum Wheat Pasta",
             ingredients_text="100% Durum Wheat Semolina, Water.",
         )
-        response = self.client.get("/api/products/0804271112475/")
+        response: Response = self.client.get("/api/products/0804271112475/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["verdict"], "halal")
         self.assertEqual(response.data["triggers"], [])
@@ -774,7 +775,7 @@ class ProductLookupAPITest(TestCase):
         for barcode, name, text, expected in products:
             with self.subTest(name=name):
                 Product.objects.create(barcode=barcode, name=name, ingredients_text=text)
-                response = self.client.get(f"/api/products/{barcode}/")
+                response: Response = self.client.get(f"/api/products/{barcode}/")
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.data["verdict"], expected)
 

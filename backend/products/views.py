@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from config.throttles import ProductLookupAnonThrottle, ProductLookupUserThrottle
-from products.classifier import classify
+from products.classifier import ClassificationResult, classify
 from products.models import Product
 from products.serializers import ProductVerdictSerializer
 
@@ -50,7 +50,9 @@ class ProductLookupView(APIView):
         # ----------------------------------------------------------------
         # 3. Classify and return.
         # ----------------------------------------------------------------
-        result = classify(product.ingredients_text, brand=product.brand, product_name=product.name)
+        result: ClassificationResult = classify(
+            product.ingredients_text, brand=product.brand, product_name=product.name
+        )
 
         serializer = ProductVerdictSerializer(
             {
