@@ -5,7 +5,7 @@
 Halalify is an iOS app for Muslim consumers in the US and Europe. You scan a product's barcode and it tells you whether the product is **Halal**, **Haram** or **Doubtful**, and which ingredient caused that verdict and why.
 
 - A Haram ingredient always makes the product Haram, even if the brand is certified.
-- A brand certification can turn Doubtful into Halal.
+- A brand certification can turn Doubtful into Halal, but only when every ingredient is known.
 - Unknown ingredients or missing data mean **Doubtful, never Halal**. Wrongly calling something Halal is the worst mistake this app can make.
 - Never show a verdict without the ingredient and the reason behind it.
 

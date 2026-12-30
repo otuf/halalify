@@ -23,7 +23,7 @@ unclear source, such as gelatin, enzymes and natural flavors.
 |---|---|
 | Haram | At least one ingredient is Haram. A certification never changes this. |
 | Doubtful | An ingredient is unclear or unknown, or the product has no ingredient data. |
-| Halal | Every ingredient is known to be Halal, or a certified brand has no Haram ingredients. |
+| Halal | Every ingredient is known to be Halal, or the brand is certified and has no Haram or unknown ingredients. |
 
 ### Example
 

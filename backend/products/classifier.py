@@ -177,17 +177,26 @@ def classify(ingredients_text: str, brand: str = "") -> ClassificationResult:
     """
     Classify a product as HALAL, HARAM, or DOUBTFUL.
 
+    Parameters:
+        ingredients_text: The raw ingredient text from the product's label.
+        brand: The product's brand, used to look for a certification. May be empty.
+
+    Returns:
+        The verdict, the ingredients that caused it, and the certifying body if a
+        certification made the product Halal.
+
     Algorithm (docs/spec.md §3):
       1. Parse raw ingredient text into tokens.
       2. Match each token against the Ingredient table (name + aliases).
       3. First HARAM match → return HARAM immediately (short-circuit).
       4. Collect DOUBTFUL matches + unrecognised tokens as candidates.
          Unrecognised = safe failure mode is DOUBTFUL, never HALAL.
-      5. If brand has an active Certification → HALAL (overrides candidates).
-      6. No candidates → HALAL.
-      7. Candidates present, no cert → DOUBTFUL.
+      5. Any unrecognised token → DOUBTFUL, even if the brand is certified.
+      6. If brand has an active Certification → HALAL (overrides DOUBTFUL matches).
+      7. No candidates → HALAL.
+      8. Candidates present, no cert → DOUBTFUL.
     """
-    tokens = parse_ingredients(ingredients_text)
+    tokens: list[str] = parse_ingredients(ingredients_text)
 
     # No tokens means no ingredient data at all (empty string, whitespace, or
     # a label-only string like "INGREDIENTS:"). Per docs/spec.md §3 the safe
@@ -208,13 +217,13 @@ def classify(ingredients_text: str, brand: str = "") -> ClassificationResult:
         )
 
     # Load all ingredients once — table is small enough to fit in memory.
-    all_ingredients = list(Ingredient.objects.all())
+    all_ingredients: list[Ingredient] = list(Ingredient.objects.all())
 
     doubtful_candidates: list[TriggeredIngredient] = []
     seen_names: set[str] = set()  # deduplicate repeated ingredients
 
     for token in tokens:
-        match = _best_match(token, all_ingredients)
+        match: Ingredient | None = _best_match(token, all_ingredients)
 
         if match is None:
             # Unknown ingredient — safe failure mode is DOUBTFUL.
@@ -237,9 +246,13 @@ def classify(ingredients_text: str, brand: str = "") -> ClassificationResult:
             doubtful_candidates.append(TriggeredIngredient(name=match.name, reason=match.reason))
         # HALAL match, or a DOUBTFUL one already recorded: no action needed.
 
-    # Check brand certification (only meaningful if there are candidates to override).
-    if brand:
-        cert = Certification.objects.filter(brand__iexact=brand, certified=True).first()
+    # An unknown ingredient could be Haram, so a certification must not hide it.
+    has_unknown: bool = any(not candidate.matched for candidate in doubtful_candidates)
+
+    if brand and not has_unknown:
+        cert: Certification | None = Certification.objects.filter(
+            brand__iexact=brand, certified=True
+        ).first()
         if cert:
             return ClassificationResult(
                 verdict=Verdict.HALAL,

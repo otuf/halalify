@@ -222,13 +222,41 @@ class ClassifierTest(TestCase):
         self.assertIn("MysteryIngredient-X", names)
 
     def test_unrecognised_not_overridden_by_cert(self) -> None:
+        """
+        Check that a certified brand stays Doubtful when an ingredient is unknown.
+
+        Returns:
+            Nothing. The test fails if the verdict or the ingredient shown is wrong.
+        """
         Certification.objects.create(
             brand="CertBrand2",
             certifying_body=Certification.CertifyingBody.JAKIM,
             certified=True,
         )
-        result = classify("Water, MysteryIngredient-X", brand="CertBrand2")
-        self.assertEqual(result.verdict, Verdict.HALAL)
+        result: ClassificationResult = classify("Water, MysteryIngredient-X", brand="CertBrand2")
+        self.assertEqual(result.verdict, Verdict.DOUBTFUL)
+        self.assertIsNone(result.certifying_body)
+        names: list[str] = [t.name for t in result.triggers]
+        self.assertEqual(names, ["MysteryIngredient-X"])
+
+    def test_cert_with_doubtful_and_unrecognised_reports_both(self) -> None:
+        """
+        Check that one unknown ingredient stops a certification from applying at all.
+
+        Returns:
+            Nothing. The test fails if the known Doubtful ingredient is left out.
+        """
+        Certification.objects.create(
+            brand="CertBrand3",
+            certifying_body=Certification.CertifyingBody.IFANCA,
+            certified=True,
+        )
+        result: ClassificationResult = classify(
+            "Water, Gelatin, MysteryIngredient-X", brand="CertBrand3"
+        )
+        self.assertEqual(result.verdict, Verdict.DOUBTFUL)
+        names: list[str] = [t.name for t in result.triggers]
+        self.assertEqual(names, ["Gelatin", "MysteryIngredient-X"])
 
     def test_halal_result_has_empty_triggers(self) -> None:
         result = classify("Water, Sugar")

@@ -52,8 +52,10 @@ This is the most important and hardest part of the app. The algorithm:
 for each ingredient in product.ingredients:
     if ingredient in haram_list: return HARAM (cite the specific ingredient + reason)
     if ingredient in doubtful_list: mark as doubtful_candidate
+    if ingredient is in no list: mark as unknown and as doubtful_candidate
 
-if product.brand has active certification (in certifications table): return HALAL (cite certifying body)
+if any ingredient is unknown: return DOUBTFUL (even if the brand is certified)
+elif product.brand has active certification (in certifications table): return HALAL (cite certifying body)
 elif doubtful_candidates is empty: return HALAL
 else: return DOUBTFUL (list which ingredient(s) triggered it, and plain-language reason for each)
 ```
