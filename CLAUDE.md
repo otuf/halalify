@@ -65,6 +65,8 @@ docker compose exec api python manage.py import_off_products   # downloads about
 
 For local work, set these in `backend/.env`: `DEBUG=True`, `SECURE_SSL_REDIRECT=False`, `ALLOWED_HOSTS=localhost,127.0.0.1` and a `SECRET_KEY`. Leave `DATABASE_URL` as it is: `docker-compose.yml` replaces it inside the container.
 
+**Change the database schema only through Django models and migrations**, never with SQL run directly against the database.
+
 **Never run `docker compose down -v`**: it deletes the imported products.
 
 ## Testing
