@@ -41,6 +41,18 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_containers.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

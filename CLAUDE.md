@@ -50,6 +50,7 @@ docker compose restart api        # after pulling or adding migrations: applies 
 - The `api` container shares the `backend/` folder, so code changes take effect by themselves.
 - Only this computer can reach the API. The database has no port on the Mac: only `api` can reach it, over a private network. For a database prompt, run `docker compose exec db psql -U halalify`.
 - The Claude Code hooks run Ruff and Mypy in the `checks` container after every Python edit. If they report that they couldn't run, start Docker Desktop. They start the container themselves.
+- Another hook runs `docker compose stop` after `/clear`, so start the containers again with `docker compose up -d` when you need them.
 
 First-time setup, from the project root:
 
